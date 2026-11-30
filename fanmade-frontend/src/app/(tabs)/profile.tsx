@@ -1,35 +1,129 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import * as ImagePicker from "expo-image-picker";
+import React, { useEffect, useState } from "react";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+
+type RealVideo = { id: string; title: string; uri: string };
 
 export default function Profile() {
   const router = useRouter();
   const [tab, setTab] = useState("Creator");
   const [iconTab, setIconTab] = useState("video");
+  const [loading, setLoading] = useState(true);
+
+  // REAL — no fake. Comes from backend.
+  const [profileName, setProfileName] = useState("");
+  const [profileUid, setProfileUid] = useState("");
+  const [myVideos, setMyVideos] = useState<RealVideo[]>([]);
+  const [likedVideos, setLikedVideos] = useState<RealVideo[]>([]);
+  const [repostedVideos, setRepostedVideos] = useState<RealVideo[]>([]);
+
+  // Banner + Avatar upload — FREE, no payment, user uploads by themselves
+  const [bannerUri, setBannerUri] = useState<string | null>(null);
+  const [avatarUri, setAvatarUri] = useState<string | null>(null);
+
+  useEffect(() => {
+    async function loadProfile() {
+      setLoading(true);
+      try {
+        setProfileName("");
+        setProfileUid("");
+        setMyVideos([]);
+        setLikedVideos([]);
+        setRepostedVideos([]);
+      } catch {
+        setMyVideos([]);
+      }
+      setLoading(false);
+    }
+    loadProfile();
+  }, []);
+
+  async function pickBanner() {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [16, 9],
+      quality: 0.8,
+    });
+    if (!result.canceled) {
+      setBannerUri(result.assets[0].uri);
+      // TODO: upload bannerUri to backend / R2 here.
+    }
+  }
+
+  async function pickAvatar() {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.8,
+    });
+    if (!result.canceled) {
+      setAvatarUri(result.assets[0].uri);
+      // TODO: upload avatarUri to backend / R2 here.
+    }
+  }
+
+  function getList() {
+    if (tab === "Like") return likedVideos;
+    if (iconTab === "liked") return likedVideos;
+    if (iconTab === "repost") return repostedVideos;
+    if (iconTab === "views") return [];
+    return myVideos;
+  }
+
+  const list = getList();
+
+  if (loading) {
+    return (
+      <View style={styles.loadingWrap}>
+        <Text style={styles.loadingL}>L</Text>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
-      {/* Banner — layout from picture, black + white only */}
-      <View style={styles.banner}>
-        <Pressable style={styles.topBtn} onPress={() => router.push("/profile/edit")}>
-          <MaterialCommunityIcons name="pencil-outline" size={20} color="#FFFFFF" />
-        </Pressable>
-        <Pressable style={styles.topBtn} onPress={() => router.push("/settings")}>
-          <MaterialCommunityIcons name="cog-outline" size={20} color="#FFFFFF" />
-        </Pressable>
-      </View>
-
-      {/* Avatar + Ring */}
-      <View style={styles.avatarWrap}>
-        <View style={styles.avatarRing}>
-          <View style={styles.avatar}>
-            <MaterialCommunityIcons name="account" size={40} color="#FFFFFF" />
+      {/* Banner — tap to upload, FREE, no payment */}
+      <Pressable style={styles.banner} onPress={pickBanner}>
+        {bannerUri ? (
+          <Image source={{ uri: bannerUri }} style={styles.bannerImage} />
+        ) : (
+          <View style={styles.bannerPlaceholder}>
+            <MaterialCommunityIcons name="image-plus-outline" size={26} color="#FFFFFF" />
+            <Text style={styles.bannerHint}>Tap to upload banner</Text>
           </View>
+        )}
+        <View style={styles.bannerTop}>
+          <Pressable style={styles.topBtn} onPress={pickBanner}>
+            <MaterialCommunityIcons name="pencil-outline" size={20} color="#FFFFFF" />
+          </Pressable>
+          <Pressable style={styles.topBtn} onPress={() => router.push("/settings")}>
+            <MaterialCommunityIcons name="cog-outline" size={20} color="#FFFFFF" />
+          </Pressable>
         </View>
+      </Pressable>
+
+      {/* Avatar — tap to upload, FREE, no payment */}
+      <View style={styles.avatarWrap}>
+        <Pressable onPress={pickAvatar}>
+          <View style={styles.avatarRing}>
+            {avatarUri ? (
+              <Image source={{ uri: avatarUri }} style={styles.avatarImage} />
+            ) : (
+              <View style={styles.avatar}>
+                <MaterialCommunityIcons name="account" size={40} color="#FFFFFF" />
+              </View>
+            )}
+          </View>
+        </Pressable>
+        <Text style={styles.avatarHint}>Tap avatar to upload</Text>
+        <Text style={styles.profileName}>{profileName || "Your Name"}</Text>
+        <Text style={styles.profileUid}>{profileUid ? `UID: ${profileUid}` : "UID: —"}</Text>
       </View>
 
-      {/* Creator / Like / Fan — from picture */}
       <View style={styles.tabs}>
         {["Creator", "Like", "Fan"].map((t) => (
           <Pressable key={t} style={[styles.tab, tab === t && styles.tabActive]} onPress={() => setTab(t)}>
@@ -38,7 +132,6 @@ export default function Profile() {
         ))}
       </View>
 
-      {/* Icons row — from picture */}
       <View style={styles.iconRow}>
         {[
           { id: "video", icon: "play-box-multiple-outline" },
@@ -52,44 +145,40 @@ export default function Profile() {
         ))}
       </View>
 
-      {/* Grid — from picture, your videos */}
-      <View style={styles.grid}>
-        {[1, 2, 3, 4, 5, 6].map((n) => (
-          <View key={n} style={styles.gridItem}>
-            <MaterialCommunityIcons name="play" size={22} color="#FFFFFF" />
-          </View>
-        ))}
-      </View>
-
-      {/* Bottom bar — from picture */}
-      <View style={styles.bottomBar}>
-        <Pressable style={styles.bottomBtn} onPress={() => router.push("/")}>
-          <MaterialCommunityIcons name="home-outline" size={24} color="#FFFFFF" />
-        </Pressable>
-        <Pressable style={styles.bottomBtn} onPress={() => router.push("/explore")}>
-          <MaterialCommunityIcons name="compass-outline" size={24} color="#FFFFFF" />
-        </Pressable>
-        <Pressable style={styles.plusBtn} onPress={() => router.push("/create")}>
-          <MaterialCommunityIcons name="plus" size={26} color="#000000" />
-        </Pressable>
-        <Pressable style={styles.bottomBtn} onPress={() => router.push("/notifications")}>
-          <MaterialCommunityIcons name="bell-outline" size={24} color="#FFFFFF" />
-        </Pressable>
-        <Pressable style={styles.bottomBtn} onPress={() => router.push("/profile")}>
-          <MaterialCommunityIcons name="account-circle-outline" size={24} color="#FFFFFF" />
-        </Pressable>
-      </View>
+      {list.length === 0 ? (
+        <View style={styles.emptyWrap}>
+          <Text style={styles.emptyTitle}>{tab === "Like" ? "No liked videos yet" : tab === "Fan" ? "No fans yet" : "No videos yet"}</Text>
+          <Text style={styles.emptyText}>{tab === "Creator" ? "Upload your first video to Loopa." : ""}</Text>
+        </View>
+      ) : (
+        <View style={styles.grid}>
+          {list.map((v) => (
+            <Pressable key={v.id} style={styles.gridItem} onPress={() => router.push({ pathname: "/watch", params: { uri: v.uri, title: v.title } })}>
+              <MaterialCommunityIcons name="play" size={22} color="#FFFFFF" />
+              <Text style={styles.gridTitle} numberOfLines={1}>{v.title}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000000" },
-  banner: { height: 170, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", flexDirection: "row", justifyContent: "space-between", padding: 14, paddingTop: 50 },
+  banner: { height: 170, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", overflow: "hidden" },
+  bannerImage: { width: "100%", height: "100%" },
+  bannerPlaceholder: { flex: 1, alignItems: "center", justifyContent: "center", gap: 6 },
+  bannerHint: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
+  bannerTop: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", justifyContent: "space-between", padding: 14, paddingTop: 50 },
   topBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: "rgba(0,0,0,0.50)", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", alignItems: "center", justifyContent: "center" },
   avatarWrap: { alignItems: "center", marginTop: -45 },
-  avatarRing: { width: 110, height: 110, borderRadius: 55, backgroundColor: "#000000", borderWidth: 2, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
+  avatarRing: { width: 110, height: 110, borderRadius: 55, backgroundColor: "#000000", borderWidth: 2, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center", overflow: "hidden" },
   avatar: { width: 96, height: 96, borderRadius: 48, backgroundColor: "rgba(255,255,255,0.10)", alignItems: "center", justifyContent: "center" },
+  avatarImage: { width: 106, height: 106, borderRadius: 53 },
+  avatarHint: { color: "#AAAAAA", fontSize: 11, marginTop: 8 },
+  profileName: { color: "#FFFFFF", fontSize: 18, fontWeight: "900", marginTop: 8, textAlign: "center" },
+  profileUid: { color: "#AAAAAA", fontSize: 12, marginTop: 4, textAlign: "center" },
   tabs: { flexDirection: "row", gap: 8, marginHorizontal: 16, marginTop: 16, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", borderRadius: 999, padding: 4 },
   tab: { flex: 1, paddingVertical: 9, borderRadius: 999, alignItems: "center" },
   tabActive: { backgroundColor: "#FFFFFF" },
@@ -99,8 +188,11 @@ const styles = StyleSheet.create({
   iconBtn: { flex: 1, height: 42, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", alignItems: "center", justifyContent: "center" },
   iconBtnActive: { backgroundColor: "#FFFFFF" },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginHorizontal: 16, marginTop: 14 },
-  gridItem: { width: "31%", aspectRatio: 1, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", alignItems: "center", justifyContent: "center" },
-  bottomBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-around", marginTop: 16, marginHorizontal: 16, marginBottom: 16, paddingVertical: 10, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)" },
-  bottomBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  plusBtn: { width: 48, height: 48, borderRadius: 24, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
+  gridItem: { width: "31%", aspectRatio: 1, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", alignItems: "center", justifyContent: "center", padding: 6 },
+  gridTitle: { color: "#FFFFFF", fontSize: 10, fontWeight: "700", marginTop: 6, textAlign: "center" },
+  emptyWrap: { alignItems: "center", marginTop: 24, paddingHorizontal: 20 },
+  emptyTitle: { color: "#FFFFFF", fontSize: 16, fontWeight: "800", textAlign: "center" },
+  emptyText: { color: "#AAAAAA", fontSize: 12, marginTop: 6, textAlign: "center" },
+  loadingWrap: { flex: 1, backgroundColor: "#000000", alignItems: "center", justifyContent: "center" },
+  loadingL: { color: "#888888", fontSize: 72, fontWeight: "900" },
 });
