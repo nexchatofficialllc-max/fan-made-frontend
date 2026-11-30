@@ -1,231 +1,185 @@
-import React, { useState } from "react";
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import React, { useEffect, useState } from "react";
+import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
-import { Video } from "expo-av";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { useVideoPlayer, VideoView } from "expo-video";
 import { safeBack } from "../../../lib/safe-back";
 import { uploadVideoToServer } from "../../../lib/upload";
+import { useLanguage } from "../../../lib/language";
 
-export default function MediaComposerScreen() {
+const FILTERS = ["Normal", "Black & White", "Warm", "Cool"];
+const MUSICS = ["No music", "Loopa Sound 1", "Loopa Sound 2"];
+const EFFECTS = ["None", "Sparkle", "Blur", "Zoom"];
+
+function parseHashtags(value: string): string[] {
+  const matches = value.match(/#[a-zA-Z0-9_]+/g) ?? [];
+  return matches.map((t) => t.slice(1).toLowerCase()).filter((t, i, l) => l.indexOf(t) === i).slice(0, 10);
+}
+function famiTagsFromText(text: string): string[] {
+  const words = text.toLowerCase().replace(/#[a-zA-Z0-9_]+/g, "").split(/[^a-z0-9]+/).filter((w) => w.length >= 3).filter((w, i, l) => l.indexOf(w) === i).slice(0, 5);
+  if (!words.includes("loopa")) words.push("loopa");
+  return words.slice(0, 6);
+}
+
+export default function CreateTab() {
   const router = useRouter();
-  const params = useLocalSearchParams();
-  const videoUri = typeof params.videoUri === "string" ? params.videoUri : "";
-  const filter = typeof params.filter === "string" ? params.filter : "Normal";
-  const music = typeof params.music === "string" ? params.music : "No music";
-  const effect = typeof params.effect === "string" ? params.effect : "None";
-  const desc = typeof params.desc === "string" ? params.desc : "";
-  const hashtag = typeof params.hashtag === "string" ? params.hashtag : "";
+  const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ videoUri?: string; media?: string }>();
+  const { t } = useLanguage();
 
+  const [videoUri, setVideoUri] = useState<string | null>(null);
+  const previewPlayer = useVideoPlayer(videoUri ?? "", (p) => { p.loop = true; p.muted = true; });
+  const [filter, setFilter] = useState("Normal");
+  const [music, setMusic] = useState("No music");
+  const [overlayText, setOverlayText] = useState("");
+  const [effect, setEffect] = useState("None");
+  const [desc, setDesc] = useState("");
+  const [tagged, setTagged] = useState("");
   const [posting, setPosting] = useState(false);
   const [toast, setToast] = useState("");
 
-  async function onPost() {
-    if (!videoUri) {
-      setToast("Pick a video first");
-      setTimeout(() => setToast(""), 5000);
-      return;
+  useEffect(() => {
+    if (params.videoUri && typeof params.videoUri === "string") setVideoUri(params.videoUri);
+    if (params.media && typeof params.media === "string") {
+      try { const arr = JSON.parse(params.media); if (Array.isArray(arr) && arr[0]) setVideoUri(arr[0]); } catch {}
     }
-    setPosting(true);
-    setToast("Uploading...");
-    try {
-      const savedFileName = await uploadVideoToServer(videoUri);
-      console.log("Saved:", savedFileName, { filter, music, effect, desc, hashtag });
+  }, [params.videoUri, params.media]);
 
-      setToast("Uploaded");
-      setPosting(false);
-      setTimeout(() => {
-        setToast("");
-        router.push("/(tabs)");
-      }, 5000);
-    } catch (e) {
-      setToast("");
-      setPosting(false);
-      setToast("Upload failed - check internet");
-      setTimeout(() => setToast(""), 5000);
+  useEffect(() => {
+    if (videoUri) { try { previewPlayer.play(); } catch {} }
+    else { try { previewPlayer.pause(); } catch {} }
+  }, [videoUri, previewPlayer]);
+
+  function nextFilter() { const i = FILTERS.indexOf(filter); setFilter(FILTERS[(i + 1) % FILTERS.length]); }
+  function nextMusic() { const i = MUSICS.indexOf(music); setMusic(MUSICS[(i + 1) % MUSICS.length]); }
+  function nextEffect() { const i = EFFECTS.indexOf(effect); setEffect(EFFECTS[(i + 1) % EFFECTS.length]); }
+  function filterOverlayColor() {
+    if (filter === "Black & White") return "rgba(255,255,255,0.15)";
+    if (filter === "Warm") return "rgba(255,200,100,0.15)";
+    if (filter === "Cool") return "rgba(100,200,255,0.15)";
+    return "transparent";
+  }
+  const hashtags = parseHashtags(desc);
+  const famiTags = famiTagsFromText(desc);
+  function addFamiTag(tag: string) {
+    if (desc.includes(`#${tag}`)) return;
+    setDesc((prev) => (prev.trim() === "" ? `#${tag}` : `${prev.trim()} #${tag}`));
+  }
+  async function onPost() {
+    if (!videoUri) { Alert.alert(t("selectVideoFirst"), t("pickVideoMsg")); return; }
+    setPosting(true); setToast(t("uploading"));
+    try {
+      const saved = await uploadVideoToServer(videoUri);
+      console.log("Saved:", saved, { filter, music, effect, desc, tagged });
+      setToast(t("uploaded")); setPosting(false);
+      setTimeout(() => { setToast(""); router.push("/(tabs)"); }, 5000);
+    } catch (e: any) {
+      setToast(""); setPosting(false);
+      Alert.alert(t("uploadFailed"), t("uploadFailedMsg"));
     }
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Pressable
-          onPress={() => safeBack(router, "/create/post")}
-          style={styles.button}
-        >
-          <Text style={styles.back}>‹</Text>
-        </Pressable>
-
-        <Text style={styles.title}>Preview</Text>
-
-        <Pressable style={styles.postButton} onPress={onPost} disabled={posting}>
-          <Text style={styles.postText}>{posting ? "Uploading..." : "Post"}</Text>
-        </Pressable>
-      </View>
-
-      <View style={styles.content}>
-        {videoUri ? (
-          <>
-            <View style={styles.preview}>
-              <Video
-                source={{ uri: videoUri }}
-                style={styles.video}
-                shouldPlay
-                isLooping
-                useNativeControls
-                resizeMode="cover"
-              />
-              <View style={styles.previewInfo}>
-                <Text style={styles.previewInfoText}>{filter} • {music} • {effect}</Text>
-              </View>
-            </View>
-            {desc !== "" && <Text style={styles.desc}>{desc} {hashtag}</Text>}
-          </>
-        ) : (
-          <>
-            <Text style={styles.heading}>No video yet</Text>
-            <Text style={styles.subtitle}>
-              Go back and pick a video from Loopa Gallery.
-            </Text>
-            <Pressable style={styles.pickBtn} onPress={() => safeBack(router, "/create/post")}>
-              <Text style={styles.pickBtnText}>Pick video</Text>
-            </Pressable>
-          </>
-        )}
-      </View>
-
-      {toast !== "" && (
-        <View style={styles.toast}>
-          <Text style={styles.toastText}>{toast}</Text>
+    <SafeAreaView style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]} edges={["top", "bottom"]}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => safeBack(router)}><Text style={styles.back}>{t("back")}</Text></TouchableOpacity>
+          <Text style={styles.title}>{t("create")}</Text>
+          <TouchableOpacity onPress={() => safeBack(router)}><Text style={styles.next}>{t("cancel")}</Text></TouchableOpacity>
         </View>
-      )}
+
+        <TouchableOpacity style={styles.pickBtn} onPress={() => router.push({ pathname: "/create/media-picker", params: { type: "Videos" } })}>
+          <MaterialCommunityIcons name="play" size={20} color="#000000" />
+          <Text style={styles.pickBtnText}>{videoUri ? t("changeVideo") : t("pickVideo")}</Text>
+        </TouchableOpacity>
+
+        <View style={styles.topRow}>
+          <View style={styles.leftCol}>
+            <Text style={styles.label}>{t("description")}</Text>
+            <TextInput value={desc} onChangeText={setDesc} placeholder={`${t("description")} + #hashtags`} placeholderTextColor="#AAAAAA" style={styles.input} multiline />
+            {hashtags.length > 0 && <Text style={styles.joinedHashtags}>{hashtags.map((h) => `#${h}`).join(" ")}</Text>}
+
+            <Text style={styles.label}>Fami {t("suggests")}</Text>
+            <View style={styles.famiRow}>
+              {famiTags.map((tag) => (
+                <TouchableOpacity key={tag} onPress={() => addFamiTag(tag)} style={styles.famiChip}>
+                  <Text style={styles.famiChipText}>#{tag} +</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={styles.label}>{t("filter")} / {t("music")} / {t("effect")}</Text>
+            <View style={styles.toolsRow}>
+              <TouchableOpacity style={styles.toolChipActive} onPress={nextFilter}><Text style={styles.toolTextActive}>{t("filter")}: {filter}</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.toolChipActive} onPress={nextMusic}><Text style={styles.toolTextActive}>{t("music")}: {music}</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.toolChipActive} onPress={nextEffect}><Text style={styles.toolTextActive}>{t("effect")}: {effect}</Text></TouchableOpacity>
+            </View>
+
+            <Text style={styles.label}>{t("textOnVideo")}</Text>
+            <TextInput value={overlayText} onChangeText={setOverlayText} placeholder={t("textPlaceholder")} placeholderTextColor="#AAAAAA" style={styles.input} />
+            <Text style={styles.label}>{t("tagSomeone")}</Text>
+            <TextInput value={tagged} onChangeText={setTagged} placeholder="@username" placeholderTextColor="#AAAAAA" style={styles.input} />
+          </View>
+
+          <View style={styles.rightCol}>
+            {videoUri ? (
+              <View style={styles.previewBox}>
+                <VideoView player={previewPlayer} style={styles.previewVideo} contentFit="cover" nativeControls={false} />
+                <View style={[styles.filterOverlay, { backgroundColor: filterOverlayColor() }]} pointerEvents="none" />
+                {overlayText !== "" && <Text style={styles.overlayText}>{overlayText}</Text>}
+              </View>
+            ) : (
+              <View style={styles.previewEmpty}><Text style={styles.previewEmptyText}>{t("noVideo")}</Text></View>
+            )}
+            <Text style={styles.previewLabel}>{t("preview")} • {filter} • {music} • {effect}</Text>
+          </View>
+        </View>
+      </ScrollView>
+
+      <View style={styles.bottom}>
+        <TouchableOpacity style={[styles.postBtn, posting && styles.postBtnDisabled]} onPress={onPost} disabled={posting}>
+          <Text style={styles.postBtnText}>{posting ? t("uploading") : t("postBtn")}</Text>
+        </TouchableOpacity>
+      </View>
+
+      {toast !== "" && (<View style={styles.toast}><Text style={styles.toastText}>{toast}</Text></View>)}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#000000",
-  },
-  header: {
-    height: 64,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.08)",
-  },
-  button: {
-    width: 44,
-    height: 44,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  back: {
-    color: "#FFFFFF",
-    fontSize: 38,
-  },
-  title: {
-    color: "#FFFFFF",
-    fontSize: 17,
-    fontWeight: "800",
-  },
-  postButton: {
-    minWidth: 84,
-    height: 36,
-    borderRadius: 18,
-    paddingHorizontal: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#FFFFFF",
-  },
-  postText: {
-    color: "#000000",
-    fontSize: 13,
-    fontWeight: "800",
-  },
-  content: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 24,
-  },
-  heading: {
-    color: "#FFFFFF",
-    fontSize: 20,
-    fontWeight: "800",
-  },
-  subtitle: {
-    color: "#AAAAAA",
-    fontSize: 13,
-    marginTop: 8,
-    textAlign: "center",
-  },
-  pickBtn: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 999,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    marginTop: 16,
-  },
-  pickBtnText: {
-    color: "#000000",
-    fontSize: 14,
-    fontWeight: "800",
-  },
-  preview: {
-    width: "100%",
-    height: 420,
-    borderRadius: 22,
-    overflow: "hidden",
-    backgroundColor: "rgba(255,255,255,0.08)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.25)",
-  },
-  video: {
-    width: "100%",
-    height: "100%",
-  },
-  previewInfo: {
-    position: "absolute",
-    bottom: 10,
-    left: 10,
-    backgroundColor: "rgba(0,0,0,0.6)",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  previewInfoText: {
-    color: "#FFFFFF",
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  desc: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "600",
-    marginTop: 14,
-    textAlign: "center",
-  },
-  toast: {
-    position: "absolute",
-    bottom: 30,
-    left: 20,
-    right: 20,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 999,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  toastText: {
-    color: "#000000",
-    fontSize: 14,
-    fontWeight: "800",
-  },
+  container: { flex: 1, backgroundColor: "#000000" },
+  content: { paddingHorizontal: 18, paddingBottom: 110 },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 10, paddingBottom: 16 },
+  back: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
+  title: { color: "#FFFFFF", fontSize: 20, fontWeight: "900" },
+  next: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
+  pickBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#FFFFFF", borderRadius: 999, paddingVertical: 12, marginBottom: 16 },
+  pickBtnText: { color: "#000000", fontSize: 14, fontWeight: "800" },
+  topRow: { flexDirection: "row", gap: 12 },
+  leftCol: { flex: 1 },
+  rightCol: { width: 120, alignItems: "center" },
+  label: { color: "#FFFFFF", fontSize: 13, fontWeight: "700", marginTop: 12, marginBottom: 8 },
+  input: { backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, color: "#FFFFFF", fontSize: 14, marginBottom: 10 },
+  joinedHashtags: { color: "#FFFFFF", fontSize: 13, fontWeight: "700", marginTop: 4 },
+  famiRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  famiChip: { backgroundColor: "#FFFFFF", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
+  famiChipText: { color: "#000000", fontSize: 12, fontWeight: "800" },
+  toolsRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  toolChipActive: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 999, backgroundColor: "#FFFFFF" },
+  toolTextActive: { color: "#000000", fontSize: 12, fontWeight: "700" },
+  previewBox: { width: 120, height: 170, borderRadius: 14, overflow: "hidden", backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
+  previewVideo: { width: "100%", height: "100%" },
+  filterOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+  overlayText: { position: "absolute", top: 30, left: 0, right: 0, textAlign: "center", color: "#FFFFFF", fontSize: 16, fontWeight: "900", textShadowColor: "#000000", textShadowRadius: 8 },
+  previewEmpty: { width: 120, height: 170, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", alignItems: "center", justifyContent: "center" },
+  previewEmptyText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800", textAlign: "center" },
+  previewLabel: { color: "#AAAAAA", fontSize: 10, marginTop: 6, textAlign: "center" },
+  bottom: { position: "absolute", bottom: 0, left: 0, right: 0, padding: 18, paddingBottom: 28, backgroundColor: "#000000", borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.08)" },
+  postBtn: { backgroundColor: "#FFFFFF", borderRadius: 999, paddingVertical: 15, alignItems: "center" },
+  postBtnDisabled: { opacity: 0.6 },
+  postBtnText: { color: "#000000", fontSize: 15, fontWeight: "900" },
+  toast: { position: "absolute", bottom: 100, left: 20, right: 20, backgroundColor: "#FFFFFF", borderRadius: 999, paddingVertical: 12, alignItems: "center" },
+  toastText: { color: "#000000", fontSize: 14, fontWeight: "800" },
 });
