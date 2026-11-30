@@ -1,7 +1,8 @@
-import React from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import React, { useRef } from "react";
+import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import { Slot, usePathname, useRouter } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { BlurView } from "expo-blur";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "../../lib/language";
 
@@ -17,21 +18,39 @@ export default function TabsLayout() {
 
   function TabButton({ label, icon, activeIcon, path, isCreate }: { label: string; icon: any; activeIcon: any; path: string; isCreate?: boolean }) {
     const active = isCreate ? false : isActive(path);
+    const scale = useRef(new Animated.Value(1)).current;
+
+    function pressIn() {
+      Animated.spring(scale, { toValue: 0.88, useNativeDriver: true, speed: 40, bounciness: 14 }).start();
+    }
+    function pressOut() {
+      Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 30, bounciness: 16 }).start();
+    }
+
     return (
-      <TouchableOpacity
-        activeOpacity={0.7}
+      <Pressable
         style={styles.tabBtn}
+        onPressIn={pressIn}
+        onPressOut={pressOut}
         onPress={() => router.push(path as any)}
       >
-        <View style={[styles.iconWrap, isCreate && styles.createWrap, active && styles.iconWrapActive]}>
-          <MaterialCommunityIcons
-            name={isCreate ? "plus" : active ? activeIcon : icon}
-            size={isCreate ? 26 : 24}
-            color={isCreate ? "#000000" : active ? "#FFFFFF" : "#888888"}
-          />
-        </View>
-        <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{label}</Text>
-      </TouchableOpacity>
+        <Animated.View style={[{ transform: [{ scale }] }, styles.tabInner]}>
+          {isCreate ? (
+            <View style={styles.createGlass}>
+              <MaterialCommunityIcons name="plus" size={26} color="#000000" />
+            </View>
+          ) : (
+            <BlurView intensity={active ? 50 : 20} tint="dark" style={[styles.iconGlass, active && styles.iconGlassActive]}>
+              <MaterialCommunityIcons
+                name={active ? activeIcon : icon}
+                size={24}
+                color={active ? "#FFFFFF" : "#AAAAAA"}
+              />
+            </BlurView>
+          )}
+          <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{label}</Text>
+        </Animated.View>
+      </Pressable>
     );
   }
 
@@ -41,13 +60,15 @@ export default function TabsLayout() {
         <Slot />
       </View>
 
-      <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 10) }]}>
-        <TabButton label={t("home")} icon="home-outline" activeIcon="home" path="/(tabs)" />
-        <TabButton label={t("explore")} icon="magnify" activeIcon="magnify" path="/(tabs)/explore" />
-        <TabButton label={t("create")} icon="plus" activeIcon="plus" path="/create/media-picker" isCreate />
-        <TabButton label={t("inbox")} icon="bell-outline" activeIcon="bell" path="/(tabs)/notifications" />
-        <TabButton label={t("profile")} icon="account-outline" activeIcon="account" path="/(tabs)/profile" />
-      </View>
+      <BlurView intensity={60} tint="dark" style={[styles.barWrap, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+        <View style={styles.bar}>
+          <TabButton label={t("home")} icon="home-outline" activeIcon="home" path="/(tabs)" />
+          <TabButton label={t("explore")} icon="magnify" activeIcon="magnify" path="/(tabs)/explore" />
+          <TabButton label={t("create")} icon="plus" activeIcon="plus" path="/create/media-picker" isCreate />
+          <TabButton label={t("inbox")} icon="bell-outline" activeIcon="bell" path="/(tabs)/notifications" />
+          <TabButton label={t("profile")} icon="account-outline" activeIcon="account" path="/(tabs)/profile" />
+        </View>
+      </BlurView>
     </View>
   );
 }
@@ -55,20 +76,56 @@ export default function TabsLayout() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000000" },
   slot: { flex: 1 },
+  barWrap: {
+    backgroundColor: "rgba(255,255,255,0.06)",
+    borderTopWidth: 1,
+    borderTopColor: "rgba(255,255,255,0.22)",
+  },
   bar: {
     flexDirection: "row",
     alignItems: "flex-start",
     justifyContent: "space-around",
-    backgroundColor: "#000000",
-    borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.10)",
     paddingTop: 8,
     paddingHorizontal: 8,
   },
-  tabBtn: { flex: 1, alignItems: "center", gap: 2, paddingVertical: 2 },
-  iconWrap: { width: 44, height: 30, alignItems: "center", justifyContent: "center", borderRadius: 999 },
-  iconWrapActive: { backgroundColor: "rgba(255,255,255,0.12)" },
-  createWrap: { width: 48, height: 48, backgroundColor: "#FFFFFF", borderRadius: 999, marginTop: -14 },
+  tabBtn: { flex: 1, alignItems: "center" },
+  tabInner: { alignItems: "center", gap: 2, paddingVertical: 2 },
+  iconGlass: {
+    width: 52,
+    height: 32,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 999,
+    backgroundColor: "rgba(255,255,255,0.06)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.12)",
+    overflow: "hidden",
+  },
+  iconGlassActive: {
+    backgroundColor: "rgba(255,255,255,0.16)",
+    borderColor: "rgba(255,255,255,0.35)",
+    shadowColor: "#FFFFFF",
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
+  createGlass: {
+    width: 52,
+    height: 52,
+    borderRadius: 999,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: -16,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.6)",
+    shadowColor: "#FFFFFF",
+    shadowOpacity: 0.35,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 10,
+  },
   tabLabel: { color: "#888888", fontSize: 10, fontWeight: "700" },
   tabLabelActive: { color: "#FFFFFF" },
 });
