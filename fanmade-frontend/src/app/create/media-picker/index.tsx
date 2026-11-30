@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import { safeBack } from "../../../lib/safe-back";
 import * as MediaLibrary from "expo-media-library";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -17,7 +17,8 @@ type MediaType = "Images" | "Videos";
 
 export default function MediaPickerScreen() {
   const router = useRouter();
-  const [activeType, setActiveType] = useState<MediaType>("Images");
+  const params = useLocalSearchParams<{ type?: string }>();
+  const [activeType, setActiveType] = useState<MediaType>(params.type === "Videos" ? "Videos" : "Images");
   const [selectedMedia, setSelectedMedia] = useState<string[]>([]);
   const [mediaItems, setMediaItems] = useState<MediaLibrary.Asset[]>([]);
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
@@ -45,11 +46,11 @@ export default function MediaPickerScreen() {
       setTimeout(() => setToast(""), 5000);
       return;
     }
-    // Go to Preview with first selected - Preview already handles Uploading...
+    // FIXED - Done goes to Home, not to Create
     if (activeType === "Videos") {
-      router.push({ pathname: "../preview", params: { videoUri: selectedMedia[0] } });
+      router.replace({ pathname: "/(tabs)", params: { videoUri: selectedMedia[0] } });
     } else {
-      router.push({ pathname: "../preview", params: { imageUri: selectedMedia[0] } });
+      router.replace({ pathname: "/(tabs)", params: { media: JSON.stringify(selectedMedia) } });
     }
   }
 
@@ -57,7 +58,7 @@ export default function MediaPickerScreen() {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <Pressable
-          onPress={() => safeBack(router, "/create/post")}
+          onPress={() => safeBack(router, "/(tabs)")}
           style={styles.headerButton}
         >
           <Text style={styles.back}>‹</Text>
