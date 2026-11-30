@@ -1,29 +1,53 @@
 import React from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
 import ChatSheet from "../../components/ChatSheet";
 
-const initialFriends = [
-  { id: "f1", name: "jake.loopa", lastMessage: "Hey! Saw your loop", time: "10:14", unread: 2, avatar: "J" },
-  { id: "f2", name: "sunpathwalker", lastMessage: "Forest stroll was calm", time: "09:02", unread: 0, avatar: "S" },
-  { id: "f3", name: "danceflow_", lastMessage: "New dance loop out!", time: "Yesterday", unread: 1, avatar: "D" },
-];
+type RealFriend = { id: string; name: string; lastMessage: string; time: string; unread: number; avatar: string };
 
 export default function NotificationsScreen() {
-  const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [friends, setFriends] = React.useState(initialFriends);
-  const [openFriend, setOpenFriend] = React.useState<(typeof initialFriends)[0] | null>(null);
+  const [loading, setLoading] = React.useState(true);
+  const [isOffline, setIsOffline] = React.useState(false);
 
-  // Open chat = mark as read, no more numbers
-  function openChat(f: (typeof initialFriends)[0]) {
+  // REAL — no fake friends, no fake messages. Comes from backend.
+  const [friends, setFriends] = React.useState<RealFriend[]>([]);
+  const [openFriend, setOpenFriend] = React.useState<RealFriend | null>(null);
+
+  React.useEffect(() => {
+    async function loadInbox() {
+      setLoading(true);
+      setIsOffline(false);
+      try {
+        // TODO: fetch real chats from backend here.
+        await new Promise((r) => setTimeout(r, 600));
+        setFriends([]);
+      } catch {
+        setIsOffline(true);
+        setFriends([]);
+      }
+      setLoading(false);
+    }
+    loadInbox();
+    const t = setTimeout(() => setLoading(false), 2500);
+    return () => clearTimeout(t);
+  }, []);
+
+  function openChat(f: RealFriend) {
     setFriends((prev) => prev.map((item) => item.id === f.id ? { ...item, unread: 0 } : item));
     setOpenFriend({ ...f, unread: 0 });
   }
 
   function closeChat() {
     setOpenFriend(null);
+  }
+
+  if (loading) {
+    return (
+      <View style={styles.loadingWrap}>
+        <Text style={styles.loadingL}>L</Text>
+      </View>
+    );
   }
 
   return (
@@ -34,26 +58,39 @@ export default function NotificationsScreen() {
           <Text style={styles.title}>Inbox</Text>
         </View>
 
-        {/* Inbox — was Friends — Heylo Chats */}
+        {isOffline && (
+          <View style={styles.offlineBar}>
+            <Text style={styles.offlineText}>No internet — showing saved</Text>
+          </View>
+        )}
+
+        {/* Inbox — real chats only */}
         <Text style={styles.friendsTitle}>Inbox</Text>
-        {friends.map((f) => (
-          <Pressable key={f.id} style={styles.friendCard} onPress={() => openChat(f)}>
-            <View style={styles.friendAvatar}><Text style={styles.friendAvatarText}>{f.avatar}</Text></View>
-            <View style={styles.friendInfo}>
-              <Text style={styles.friendName}>@{f.name}</Text>
-              <Text style={styles.friendLast} numberOfLines={1}>{f.lastMessage}</Text>
-            </View>
-            <View style={styles.friendRight}>
-              <Text style={styles.friendTime}>{f.time}</Text>
-              {f.unread > 0 && <View style={styles.unread}><Text style={styles.unreadText}>{f.unread}</Text></View>}
-            </View>
-          </Pressable>
-        ))}
+
+        {friends.length === 0 ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyTitle}>No messages yet</Text>
+            <Text style={styles.emptyDescription}>{isOffline ? "Connect to internet to load your chats." : "Your real chats will show here when someone messages you."}</Text>
+          </View>
+        ) : (
+          friends.map((f) => (
+            <Pressable key={f.id} style={styles.friendCard} onPress={() => openChat(f)}>
+              <View style={styles.friendAvatar}><Text style={styles.friendAvatarText}>{f.avatar}</Text></View>
+              <View style={styles.friendInfo}>
+                <Text style={styles.friendName}>@{f.name}</Text>
+                <Text style={styles.friendLast} numberOfLines={1}>{f.lastMessage}</Text>
+              </View>
+              <View style={styles.friendRight}>
+                <Text style={styles.friendTime}>{f.time}</Text>
+                {f.unread > 0 && <View style={styles.unread}><Text style={styles.unreadText}>{f.unread}</Text></View>}
+              </View>
+            </Pressable>
+          ))
+        )}
 
         <View style={styles.bottomSpace} />
       </ScrollView>
 
-      {/* Chat opens for the friend you tapped */}
       {openFriend && <ChatSheet visible={!!openFriend} onClose={closeChat} friendName={openFriend.name} />}
     </SafeAreaView>
   );
@@ -76,4 +113,11 @@ const styles = StyleSheet.create({
   unread: { backgroundColor: "#fff", width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center" },
   unreadText: { color: "#000", fontSize: 11, fontWeight: "800" },
   bottomSpace: { height: 30 },
+  loadingWrap: { flex: 1, backgroundColor: "#000000", alignItems: "center", justifyContent: "center" },
+  loadingL: { color: "#888888", fontSize: 72, fontWeight: "900" },
+  offlineBar: { backgroundColor: "#FFFFFF", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, alignItems: "center", marginTop: 16 },
+  offlineText: { color: "#000000", fontSize: 12, fontWeight: "700" },
+  emptyState: { paddingVertical: 28, paddingHorizontal: 18, alignItems: "center", borderRadius: 20, backgroundColor: "rgba(0,0,0,0.35)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)" },
+  emptyTitle: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
+  emptyDescription: { color: "#AAAAAA", fontSize: 12, textAlign: "center", marginTop: 7, lineHeight: 18 },
 });
