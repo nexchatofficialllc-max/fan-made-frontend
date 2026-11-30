@@ -10,66 +10,48 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { safeBack } from "../../../lib/safe-back";
-import * as ImagePicker from "expo-image-picker";
-import { Platform } from "react-native";
+import * as MediaLibrary from "expo-media-library";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 
-type MediaType = "Images" | "Videos" | "Manga";
+type MediaType = "Images" | "Videos";
 
 export default function MediaPickerScreen() {
   const router = useRouter();
   const [activeType, setActiveType] = useState<MediaType>("Images");
   const [selectedMedia, setSelectedMedia] = useState<string[]>([]);
-  const [mediaItems, setMediaItems] = useState<any[]>([]);
+  const [mediaItems, setMediaItems] = useState<MediaLibrary.Asset[]>([]);
+  const [hasPermission, setHasPermission] = useState<boolean | null>(null);
+  const [toast, setToast] = useState("");
+
+  async function loadLoopaGallery(type: MediaType) {
+    const { status } = await MediaLibrary.requestPermissionsAsync();
+    setHasPermission(status === "granted");
+    if (status !== "granted") return;
+    const result = await MediaLibrary.getAssetsAsync({
+      mediaType: type === "Images" ? "photo" : "video",
+      first: 60,
+      sortBy: ["creationTime"],
+    });
+    setMediaItems(result.assets);
+  }
 
   useEffect(() => {
-    if (Platform.OS === "web") {
+    loadLoopaGallery(activeType);
+  }, [activeType]);
+
+  function onDone() {
+    if (selectedMedia.length === 0) {
+      setToast("Pick at least 1");
+      setTimeout(() => setToast(""), 5000);
       return;
     }
-
-    const loadImages = async () => {
-      const MediaLibrary = require("expo-media-library");
-
-      const permission =
-        await MediaLibrary.requestPermissionsAsync();
-
-      console.log(
-        "LOOPA media permission:",
-        permission.status
-      );
-
-      if (!permission.granted) {
-        return;
-      }
-
-      const result = await MediaLibrary.getAssetsAsync({
-        mediaType: "photo",
-        first: 60,
-      });
-
-      setMediaItems(result.assets);
-    };
-
-    loadImages();
-  }, []);
-
-  const importFromPhone = async () => {
-    if (activeType !== "Images") {
-      return;
+    // Go to Preview with first selected - Preview already handles Uploading...
+    if (activeType === "Videos") {
+      router.push({ pathname: "../preview", params: { videoUri: selectedMedia[0] } });
+    } else {
+      router.push({ pathname: "../preview", params: { imageUri: selectedMedia[0] } });
     }
-
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsMultipleSelection: true,
-      selectionLimit: 10,
-      quality: 0.9,
-    });
-
-    if (result.canceled) {
-      return;
-    }
-
-    console.log("LOOPA imported images:", result.assets);
-  };
+  }
 
   return (
     <SafeAreaView style={styles.container}>
@@ -83,17 +65,7 @@ export default function MediaPickerScreen() {
 
         <Text style={styles.title}>Choose Media</Text>
 
-        <Pressable
-          onPress={() => {
-            router.replace({
-              pathname: "../post",
-              params: {
-                media: JSON.stringify(selectedMedia),
-              },
-            });
-          }}
-          style={styles.doneButton}
-        >
+        <Pressable onPress={onDone} style={styles.doneButton}>
           <Text style={styles.doneText}>Done</Text>
         </Pressable>
       </View>
@@ -105,21 +77,15 @@ export default function MediaPickerScreen() {
       </View>
 
       <View style={styles.tabs}>
-        {(["Images", "Videos", "Manga"] as MediaType[]).map((type) => {
+        {(["Images", "Videos"] as MediaType[]).map((type) => {
           const active = activeType === type;
-
           return (
             <Pressable
               key={type}
               onPress={() => setActiveType(type)}
               style={[styles.tab, active && styles.activeTab]}
             >
-              <Text
-                style={[
-                  styles.tabText,
-                  active && styles.activeTabText,
-                ]}
-              >
+              <Text style={[styles.tabText, active && styles.activeTabText]}>
                 {type}
               </Text>
             </Pressable>
@@ -127,14 +93,21 @@ export default function MediaPickerScreen() {
         })}
       </View>
 
-      {activeType === "Images" && mediaItems.length > 0 ? (
+      {hasPermission === false ? (
+        <View style={styles.emptyState}>
+          <Text style={styles.heading}>No access</Text>
+          <Text style={styles.subtitle}>Loopa needs access to show your Loopa Gallery.</Text>
+          <Pressable style={styles.refreshBtn} onPress={() => loadLoopaGallery(activeType)}>
+            <Text style={styles.refreshBtnText}>Allow</Text>
+          </Pressable>
+        </View>
+      ) : mediaItems.length > 0 ? (
         <ScrollView
           contentContainerStyle={styles.grid}
           showsVerticalScrollIndicator={false}
         >
           {mediaItems.map((item) => {
             const selected = selectedMedia.includes(item.uri);
-
             return (
               <Pressable
                 key={item.id}
@@ -145,16 +118,17 @@ export default function MediaPickerScreen() {
                       : [...current, item.uri]
                   );
                 }}
-                style={[
-                  styles.mediaCard,
-                  selected && styles.mediaCardSelected,
-                ]}
+                style={[styles.mediaCard, selected && styles.mediaCardSelected]}
               >
-                <Image
-                  source={{ uri: item.uri }}
-                  style={styles.mediaImage}
-                />
-
+                {activeType === "Images" ? (
+                  <Image source={{ uri: item.uri }} style={styles.mediaImage} />
+                ) : (
+                  <View style={styles.videoCard}>
+                    <MaterialCommunityIcons name="play" size={28} color="#FFFFFF" />
+                    <Text style={styles.videoDur}>{Math.round(item.duration)}s</Text>
+                    <Text style={styles.videoName} numberOfLines={1}>{item.filename}</Text>
+                  </View>
+                )}
                 {selected && (
                   <View style={styles.selectedBadge}>
                     <Text style={styles.selectedBadgeText}>✓</Text>
@@ -166,33 +140,21 @@ export default function MediaPickerScreen() {
         </ScrollView>
       ) : (
         <View style={styles.emptyState}>
-          <Text style={styles.icon}>
-            {activeType === "Images"
-              ? "🖼️"
-              : activeType === "Videos"
-                ? "🎥"
-                : "📖"}
-          </Text>
-
-          <Text style={styles.heading}>
-            {activeType}
-          </Text>
-
+          <Text style={styles.heading}>{activeType}</Text>
           <Text style={styles.subtitle}>
-            {activeType === "Images"
-              ? "No images found yet."
-              : `Your ${activeType.toLowerCase()} library will appear here.`}
+            {activeType === "Images" ? "No images in Loopa Gallery yet." : "No videos in Loopa Gallery yet."}
           </Text>
+          <Pressable style={styles.refreshBtn} onPress={() => loadLoopaGallery(activeType)}>
+            <Text style={styles.refreshBtnText}>Refresh Gallery</Text>
+          </Pressable>
         </View>
       )}
 
-      <View style={styles.bottom}>
-        <Pressable style={styles.importButton} onPress={importFromPhone}>
-          <Text style={styles.importText}>
-            + Import from phone
-          </Text>
-        </Pressable>
-      </View>
+      {toast !== "" && (
+        <View style={styles.toast}>
+          <Text style={styles.toastText}>{toast}</Text>
+        </View>
+      )}
     </SafeAreaView>
   );
 }
@@ -200,7 +162,7 @@ export default function MediaPickerScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#08090D",
+    backgroundColor: "#000000",
   },
   header: {
     height: 64,
@@ -241,7 +203,7 @@ const styles = StyleSheet.create({
     paddingBottom: 2,
   },
   selectionText: {
-    color: "#8C91A0",
+    color: "#AAAAAA",
     fontSize: 12,
     fontWeight: "700",
   },
@@ -257,18 +219,20 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#15171D",
+    backgroundColor: "rgba(255,255,255,0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.20)",
   },
   activeTab: {
     backgroundColor: "#FFFFFF",
   },
   tabText: {
-    color: "#8C91A0",
+    color: "#AAAAAA",
     fontSize: 13,
     fontWeight: "700",
   },
   activeTabText: {
-    color: "#08090D",
+    color: "#000000",
   },
   grid: {
     padding: 2,
@@ -289,6 +253,29 @@ const styles = StyleSheet.create({
     height: "100%",
     borderRadius: 3,
   },
+  videoCard: {
+    width: "100%",
+    height: "100%",
+    borderRadius: 3,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.20)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 4,
+  },
+  videoDur: {
+    color: "#AAAAAA",
+    fontSize: 10,
+    marginTop: 4,
+  },
+  videoName: {
+    color: "#FFFFFF",
+    fontSize: 9,
+    fontWeight: "700",
+    textAlign: "center",
+    marginTop: 2,
+  },
   selectedBadge: {
     position: "absolute",
     top: 8,
@@ -301,7 +288,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   selectedBadgeText: {
-    color: "#08090D",
+    color: "#000000",
     fontSize: 15,
     fontWeight: "900",
   },
@@ -311,33 +298,41 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 30,
   },
-  icon: {
-    fontSize: 54,
-    marginBottom: 16,
-  },
   heading: {
     color: "#FFFFFF",
     fontSize: 22,
     fontWeight: "800",
   },
   subtitle: {
-    color: "#777C8E",
+    color: "#AAAAAA",
     fontSize: 13,
     marginTop: 8,
     textAlign: "center",
   },
-  bottom: {
-    padding: 18,
-  },
-  importButton: {
-    height: 52,
-    borderRadius: 26,
-    alignItems: "center",
-    justifyContent: "center",
+  refreshBtn: {
     backgroundColor: "#FFFFFF",
+    borderRadius: 999,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    marginTop: 16,
   },
-  importText: {
-    color: "#08090D",
+  refreshBtnText: {
+    color: "#000000",
+    fontSize: 13,
+    fontWeight: "800",
+  },
+  toast: {
+    position: "absolute",
+    bottom: 30,
+    left: 20,
+    right: 20,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 999,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  toastText: {
+    color: "#000000",
     fontSize: 14,
     fontWeight: "800",
   },
