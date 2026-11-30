@@ -11,48 +11,29 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
+import { useLanguage } from "../../lib/language";
 
+// Keys, not English text — so they change with language
 const NAV_ITEMS = [
-  { name: "index", icon: "home-outline", label: "Home" },
-  { name: "explore", icon: "compass-outline", label: "Discover" },
-  { name: "create", icon: "plus", label: "Upload" },
-  { name: "notifications", icon: "message-text-outline", label: "Inbox" },
-  { name: "profile", icon: "account-outline", label: "Profile" },
+  { name: "index", icon: "home-outline", key: "home" },
+  { name: "explore", icon: "compass-outline", key: "explore" },
+  { name: "create", icon: "plus", key: "create" },
+  { name: "notifications", icon: "message-text-outline", key: "inbox" },
+  { name: "profile", icon: "account-outline", key: "profile" },
 ] as const;
 
-const NAV_HEIGHT = 76;
+const NAV_HEIGHT = 82;
 
-// Smooth button — springs down on press, springs back on release
 function SmoothTabButton({ onPress, children }: any) {
   const scale = useRef(new Animated.Value(1)).current;
-
   function onPressIn() {
-    Animated.spring(scale, {
-      toValue: 0.86,
-      useNativeDriver: true,
-      speed: 45,
-      bounciness: 10,
-    }).start();
+    Animated.spring(scale, { toValue: 0.86, useNativeDriver: true, speed: 45, bounciness: 10 }).start();
   }
-
   function onPressOut() {
-    Animated.spring(scale, {
-      toValue: 1,
-      useNativeDriver: true,
-      speed: 35,
-      bounciness: 14,
-    }).start();
+    Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 35, bounciness: 14 }).start();
   }
-
   return (
-    <Pressable
-      accessibilityRole="button"
-      hitSlop={8}
-      style={styles.navItem}
-      onPress={onPress}
-      onPressIn={onPressIn}
-      onPressOut={onPressOut}
-    >
+    <Pressable accessibilityRole="button" hitSlop={8} style={styles.navItem} onPress={onPress} onPressIn={onPressIn} onPressOut={onPressOut}>
       <Animated.View style={{ transform: [{ scale }], alignItems: "center", justifyContent: "center" }}>
         {children}
       </Animated.View>
@@ -60,38 +41,22 @@ function SmoothTabButton({ onPress, children }: any) {
   );
 }
 
-function TabIcon({ focused, icon, isInbox }: { focused: boolean; icon: any; isInbox: boolean }) {
+function TabIcon({ focused, icon, isInbox, label }: { focused: boolean; icon: any; isInbox: boolean; label: string }) {
   const haloScale = useRef(new Animated.Value(focused ? 1 : 0.6)).current;
   const haloOpacity = useRef(new Animated.Value(focused ? 1 : 0)).current;
-
   useEffect(() => {
     Animated.parallel([
-      Animated.spring(haloScale, {
-        toValue: focused ? 1 : 0.6,
-        useNativeDriver: true,
-        speed: 30,
-        bounciness: 12,
-      }),
-      Animated.timing(haloOpacity, {
-        toValue: focused ? 1 : 0,
-        duration: 180,
-        useNativeDriver: true,
-      }),
+      Animated.spring(haloScale, { toValue: focused ? 1 : 0.6, useNativeDriver: true, speed: 30, bounciness: 12 }),
+      Animated.timing(haloOpacity, { toValue: focused ? 1 : 0, duration: 180, useNativeDriver: true }),
     ]).start();
   }, [focused]);
-
   return (
     <View style={styles.iconWrap}>
       <Animated.View style={[styles.activeHalo, { transform: [{ scale: haloScale }], opacity: haloOpacity }]} />
-      <MaterialCommunityIcons
-        name={icon}
-        size={27}
-        color={focused ? "#FFFFFF" : "#A0A0A0"}
-      />
+      <MaterialCommunityIcons name={icon} size={25} color={focused ? "#FFFFFF" : "#A0A0A0"} />
+      <Text style={[styles.tabLabel, { color: focused ? "#FFFFFF" : "#A0A0A0" }]}>{label}</Text>
       {isInbox && (
-        <View style={styles.unreadBadge}>
-          <Text style={styles.unreadText}>•</Text>
-        </View>
+        <View style={styles.unreadBadge}><Text style={styles.unreadText}>•</Text></View>
       )}
     </View>
   );
@@ -99,93 +64,49 @@ function TabIcon({ focused, icon, isInbox }: { focused: boolean; icon: any; isIn
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
+  const { t } = useLanguage();
 
   return (
     <Tabs
       detachInactiveScreens={false}
-      screenOptions={{
-        headerShown: false,
-        tabBarStyle: { display: "none" },
-        animation: "fade",
-        freezeOnBlur: false,
-      }}
+      screenOptions={{ headerShown: false, tabBarStyle: { display: "none" }, animation: "fade", freezeOnBlur: false }}
       tabBar={({ state, navigation }) => {
         const currentRoute = state.routes[state.index]?.name;
-
         return (
           <View style={[styles.navHost, { bottom: 12 + insets.bottom }]} pointerEvents="box-none">
             <View style={styles.glassShell}>
-              <BlurView
-                intensity={85}
-                tint="dark"
-                style={StyleSheet.absoluteFill}
-              />
-
-              <LinearGradient
-                colors={[
-                  "rgba(255,255,255,0.19)",
-                  "rgba(255,255,255,0.05)",
-                  "rgba(0,0,0,0.64)",
-                ]}
-                locations={[0, 0.32, 1]}
-                style={StyleSheet.absoluteFill}
-              />
-
+              <BlurView intensity={85} tint="dark" style={StyleSheet.absoluteFill} />
+              <LinearGradient colors={["rgba(255,255,255,0.19)", "rgba(255,255,255,0.05)", "rgba(0,0,0,0.64)"]} locations={[0, 0.32, 1]} style={StyleSheet.absoluteFill} />
               <View style={styles.topReflection} pointerEvents="none" />
               <View style={styles.leftReflection} pointerEvents="none" />
-
               <View style={styles.items}>
                 {NAV_ITEMS.map((item) => {
-                  const routeIndex = state.routes.findIndex(
-                    (route) => route.name === item.name
-                  );
-
+                  const routeIndex = state.routes.findIndex((route) => route.name === item.name);
                   if (routeIndex === -1) return null;
-
                   const focused = currentRoute === item.name;
                   const isUpload = item.name === "create";
                   const isInbox = item.name === "notifications";
-
                   function onPressTab() {
-                    const event = navigation.emit({
-                      type: "tabPress",
-                      target: state.routes[routeIndex].key,
-                      canPreventDefault: true,
-                    });
-                    // Smooth: navigate, don't push new screen every time
+                    const event = navigation.emit({ type: "tabPress", target: state.routes[routeIndex].key, canPreventDefault: true });
                     if (!focused && !event.defaultPrevented) {
                       navigation.navigate(item.name as never);
                     }
                   }
-
                   return (
                     <SmoothTabButton key={item.name} onPress={onPressTab}>
                       {isUpload ? (
-                        <View style={styles.uploadOuter}>
-                          <BlurView
-                            intensity={70}
-                            tint="dark"
-                            style={styles.uploadGlass}
-                          >
-                            <LinearGradient
-                              colors={[
-                                "rgba(255,255,255,0.42)",
-                                "rgba(255,255,255,0.15)",
-                                "rgba(0,0,0,0.60)",
-                              ]}
-                              locations={[0, 0.42, 1]}
-                              style={StyleSheet.absoluteFill}
-                            />
-                            <View style={styles.uploadHighlight} />
-                            <MaterialCommunityIcons
-                              name="plus"
-                              size={31}
-                              color="#FFFFFF"
-                            />
-                          </BlurView>
+                        <View style={styles.uploadWrap}>
+                          <View style={styles.uploadOuter}>
+                            <BlurView intensity={70} tint="dark" style={styles.uploadGlass}>
+                              <LinearGradient colors={["rgba(255,255,255,0.42)", "rgba(255,255,255,0.15)", "rgba(0,0,0,0.60)"]} locations={[0, 0.42, 1]} style={StyleSheet.absoluteFill} />
+                              <View style={styles.uploadHighlight} />
+                              <MaterialCommunityIcons name="plus" size={29} color="#FFFFFF" />
+                            </BlurView>
+                          </View>
+                          <Text style={[styles.tabLabel, { color: focused ? "#FFFFFF" : "#A0A0A0" }]}>{t(item.key)}</Text>
                         </View>
                       ) : (
-                        <TabIcon focused={focused} icon={item.icon} isInbox={isInbox} />
+                        <TabIcon focused={focused} icon={item.icon} isInbox={isInbox} label={t(item.key)} />
                       )}
                     </SmoothTabButton>
                   );
@@ -207,121 +128,19 @@ export default function TabLayout() {
 }
 
 const styles = StyleSheet.create({
-  navHost: {
-    position: "absolute",
-    left: 14,
-    right: 14,
-    height: NAV_HEIGHT,
-  },
-  glassShell: {
-    flex: 1,
-    borderRadius: 29,
-    overflow: "hidden",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.34)",
-    backgroundColor: "rgba(0,0,0,0.44)",
-    shadowColor: "#FFFFFF",
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.12,
-    shadowRadius: 20,
-    elevation: 16,
-  },
-  topReflection: {
-    position: "absolute",
-    top: 0,
-    left: 28,
-    right: 28,
-    height: 1,
-    backgroundColor: "rgba(255,255,255,0.78)",
-  },
-  leftReflection: {
-    position: "absolute",
-    top: 9,
-    bottom: 9,
-    left: 1,
-    width: 1,
-    backgroundColor: "rgba(255,255,255,0.18)",
-  },
-  items: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-around",
-    paddingHorizontal: 5,
-  },
-  navItem: {
-    flex: 1,
-    height: "100%",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  iconWrap: {
-    width: 44,
-    height: 44,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  activeHalo: {
-    position: "absolute",
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: "rgba(255,255,255,0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.25)",
-    shadowColor: "#FFFFFF",
-    shadowOpacity: 0.6,
-    shadowRadius: 13,
-    elevation: 5,
-  },
-  uploadOuter: {
-    width: 59,
-    height: 59,
-    borderRadius: 30,
-    padding: 1.5,
-    backgroundColor: "rgba(255,255,255,0.90)",
-    shadowColor: "#FFFFFF",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.6,
-    shadowRadius: 15,
-    elevation: 12,
-  },
-  uploadGlass: {
-    flex: 1,
-    borderRadius: 29,
-    overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.65)",
-    backgroundColor: "rgba(0,0,0,0.85)",
-  },
-  uploadHighlight: {
-    position: "absolute",
-    top: 3,
-    left: 9,
-    right: 9,
-    height: 13,
-    borderRadius: 12,
-    backgroundColor: "rgba(255,255,255,0.28)",
-  },
-  unreadBadge: {
-    position: "absolute",
-    top: 2,
-    right: 1,
-    width: 11,
-    height: 11,
-    borderRadius: 6,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1.5,
-    borderColor: "#000000",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  unreadText: {
-    color: "#000000",
-    fontSize: 8,
-    lineHeight: 8,
-    fontWeight: "900",
-  },
+  navHost: { position: "absolute", left: 14, right: 14, height: NAV_HEIGHT },
+  glassShell: { flex: 1, borderRadius: 29, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.34)", backgroundColor: "rgba(0,0,0,0.44)", shadowColor: "#FFFFFF", shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.12, shadowRadius: 20, elevation: 16 },
+  topReflection: { position: "absolute", top: 0, left: 28, right: 28, height: 1, backgroundColor: "rgba(255,255,255,0.78)" },
+  leftReflection: { position: "absolute", top: 9, bottom: 9, left: 1, width: 1, backgroundColor: "rgba(255,255,255,0.18)" },
+  items: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-around", paddingHorizontal: 5 },
+  navItem: { flex: 1, height: "100%", alignItems: "center", justifyContent: "center" },
+  iconWrap: { width: 54, height: 54, alignItems: "center", justifyContent: "center" },
+  tabLabel: { fontSize: 9, fontWeight: "700", marginTop: 2 },
+  activeHalo: { position: "absolute", width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(255,255,255,0.12)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", shadowColor: "#FFFFFF", shadowOpacity: 0.6, shadowRadius: 13, elevation: 5 },
+  uploadWrap: { alignItems: "center", justifyContent: "center" },
+  uploadOuter: { width: 54, height: 54, borderRadius: 28, padding: 1.5, backgroundColor: "rgba(255,255,255,0.90)", shadowColor: "#FFFFFF", shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.6, shadowRadius: 15, elevation: 12 },
+  uploadGlass: { flex: 1, borderRadius: 27, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.65)", backgroundColor: "rgba(0,0,0,0.85)" },
+  uploadHighlight: { position: "absolute", top: 3, left: 9, right: 9, height: 13, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.28)" },
+  unreadBadge: { position: "absolute", top: 2, right: 1, width: 11, height: 11, borderRadius: 6, backgroundColor: "#FFFFFF", borderWidth: 1.5, borderColor: "#000000", alignItems: "center", justifyContent: "center" },
+  unreadText: { color: "#000000", fontSize: 8, lineHeight: 8, fontWeight: "900" },
 });
