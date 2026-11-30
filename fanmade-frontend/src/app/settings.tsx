@@ -1,11 +1,95 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useState } from "react";
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+type Profile = { name: string; uid: string; avatarUri: string };
+
+const LANGUAGES = ["English (US)", "English (UK)", "French", "Spanish", "Japanese"];
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [profile, setProfile] = useState<Profile>({ name: "Your Name", uid: "000000", avatarUri: "" });
+  const [language, setLanguage] = useState("English (US)");
+  const [notifOn, setNotifOn] = useState(true);
+
+  async function loadSettings() {
+    setLoading(true);
+    setLoadError(false);
+    try {
+      // Load real saved data - max 2.5s, then show saved page
+      const timeout = new Promise((res) => setTimeout(res, 2500));
+      const load = (async () => {
+        const savedProfile = await AsyncStorage.getItem("loopa_profile");
+        const savedLang = await AsyncStorage.getItem("loopa_language");
+        const savedNotif = await AsyncStorage.getItem("loopa_notifications");
+        if (savedProfile) setProfile(JSON.parse(savedProfile));
+        if (savedLang) setLanguage(savedLang);
+        if (savedNotif !== null) setNotifOn(savedNotif === "1");
+      })();
+      await Promise.race([load, timeout]);
+    } catch {
+      setLoadError(true);
+    }
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    loadSettings();
+  }, []);
+
+  async function changeLanguage() {
+    const i = LANGUAGES.indexOf(language);
+    const next = LANGUAGES[(i + 1) % LANGUAGES.length];
+    setLanguage(next);
+    await AsyncStorage.setItem("loopa_language", next);
+  }
+
+  async function toggleNotif() {
+    const next = !notifOn;
+    setNotifOn(next);
+    await AsyncStorage.setItem("loopa_notifications", next ? "1" : "0");
+  }
+
+  async function onLogout() {
+    Alert.alert("Log out", "Log out of Loopa?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Log out",
+        onPress: async () => {
+          await AsyncStorage.removeItem("loopa_profile");
+          router.replace("/login");
+        },
+      },
+    ]);
+  }
+
+  async function onDelete() {
+    Alert.alert("Delete Account", "Delete your Loopa account? This cannot be undone.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: async () => {
+          await AsyncStorage.clear();
+          router.replace("/login");
+        },
+      },
+    ]);
+  }
+
+  // Loading screen - just grey L on black, nothing else
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.loadingContainer}>
+        <Text style={styles.bigL}>L</Text>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
@@ -16,37 +100,40 @@ export default function SettingsScreen() {
 
         <Text style={styles.title}>Settings</Text>
 
-        {/* Profile card — from picture */}
-        <View style={styles.profileCard}>
+        {loadError && (
+          <Pressable style={styles.offlineBar} onPress={loadSettings}>
+            <Text style={styles.offlineText}>Offline - showing saved page • Tap to Retry</Text>
+          </Pressable>
+        )}
+
+        {/* Real profile - loads from storage */}
+        <Pressable style={styles.profileCard} onPress={() => router.push("/profile")}>
           <View style={styles.avatarRing}>
-            <View style={styles.avatar}>
-              <MaterialCommunityIcons name="account" size={32} color="#FFFFFF" />
-            </View>
+            {profile.avatarUri ? (
+              <Image source={{ uri: profile.avatarUri }} style={styles.avatarImg} />
+            ) : (
+              <View style={styles.avatar}>
+                <MaterialCommunityIcons name="account" size={32} color="#FFFFFF" />
+              </View>
+            )}
           </View>
           <View style={styles.profileInfo}>
-            <Text style={styles.profileName}>Your Name</Text>
-            <Text style={styles.profileUid}>UID: 000000</Text>
+            <Text style={styles.profileName}>{profile.name}</Text>
+            <Text style={styles.profileUid}>UID: {profile.uid}</Text>
           </View>
           <MaterialCommunityIcons name="check-decagram" size={22} color="#FFFFFF" />
-        </View>
+        </Pressable>
 
-        {/* Rows — from picture */}
-        <Pressable style={styles.row} onPress={() => Alert.alert("Account", "Account will show here.")}>
+        <Pressable style={styles.row} onPress={() => router.push("/account")}>
           <View style={styles.rowIcon}><MaterialCommunityIcons name="account-outline" size={20} color="#000000" /></View>
           <Text style={styles.rowText}>Account</Text>
           <Text style={styles.chevron}>›</Text>
         </Pressable>
 
-        <Pressable style={styles.row} onPress={() => router.push("/wallet")}>
-          <View style={styles.rowIcon}><MaterialCommunityIcons name="wallet-outline" size={20} color="#000000" /></View>
-          <Text style={styles.rowText}>Wallet</Text>
-          <Text style={styles.chevron}>›</Text>
-        </Pressable>
-
-        <Pressable style={styles.row} onPress={() => Alert.alert("Language", "Language will show here.")}>
+        <Pressable style={styles.row} onPress={changeLanguage}>
           <View style={styles.rowIcon}><MaterialCommunityIcons name="translate" size={20} color="#000000" /></View>
           <Text style={styles.rowText}>Language</Text>
-          <Text style={styles.rowValue}>English (US)</Text>
+          <Text style={styles.rowValue}>{language}</Text>
           <Text style={styles.chevron}>›</Text>
         </Pressable>
 
@@ -56,25 +143,28 @@ export default function SettingsScreen() {
           <Text style={styles.chevron}>›</Text>
         </Pressable>
 
-        <Pressable style={styles.row} onPress={() => Alert.alert("Notification", "Notification will show here.")}>
+        <Pressable style={styles.row} onPress={toggleNotif}>
           <View style={styles.rowIcon}><MaterialCommunityIcons name="bell-outline" size={20} color="#000000" /></View>
           <Text style={styles.rowText}>Notification</Text>
-          <Text style={styles.chevron}>›</Text>
+          <Text style={styles.rowValue}>{notifOn ? "On" : "Off"}</Text>
+          <View style={[styles.toggle, notifOn && styles.toggleOn]}>
+            <View style={[styles.toggleDot, notifOn && styles.toggleDotOn]} />
+          </View>
         </Pressable>
 
-        <Pressable style={styles.row} onPress={() => Alert.alert("Help & Support", "Help will show here.")}>
+        <Pressable style={styles.row} onPress={() => router.push("/help")}>
           <View style={styles.rowIcon}><MaterialCommunityIcons name="help-circle-outline" size={20} color="#000000" /></View>
           <Text style={styles.rowText}>Help & Support</Text>
           <Text style={styles.chevron}>›</Text>
         </Pressable>
 
-        <Pressable style={styles.row} onPress={() => Alert.alert("Log out", "Log out will connect here.")}>
+        <Pressable style={styles.row} onPress={onLogout}>
           <View style={styles.rowIcon}><MaterialCommunityIcons name="logout" size={20} color="#000000" /></View>
           <Text style={styles.rowText}>Log out</Text>
           <Text style={styles.chevron}>›</Text>
         </Pressable>
 
-        <Pressable style={styles.deleteRow} onPress={() => Alert.alert("Delete Account", "Delete will show here.")}>
+        <Pressable style={styles.deleteRow} onPress={onDelete}>
           <View style={styles.rowIcon}><MaterialCommunityIcons name="delete-outline" size={20} color="#000000" /></View>
           <Text style={styles.rowText}>Delete Account</Text>
           <Text style={styles.chevron}>›</Text>
@@ -86,12 +176,17 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000000" },
+  loadingContainer: { flex: 1, backgroundColor: "#000000", alignItems: "center", justifyContent: "center" },
+  bigL: { color: "#888888", fontSize: 120, fontWeight: "900" },
   content: { padding: 20, paddingBottom: 40 },
   back: { color: "#FFFFFF", fontSize: 15, marginBottom: 16 },
   title: { color: "#FFFFFF", fontSize: 30, fontWeight: "900", marginBottom: 16 },
+  offlineBar: { backgroundColor: "#FFFFFF", borderRadius: 12, padding: 10, marginBottom: 12, alignItems: "center" },
+  offlineText: { color: "#000000", fontSize: 12, fontWeight: "800" },
   profileCard: { flexDirection: "row", alignItems: "center", padding: 14, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", marginBottom: 16 },
-  avatarRing: { width: 58, height: 58, borderRadius: 29, backgroundColor: "#000000", borderWidth: 2, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
+  avatarRing: { width: 58, height: 58, borderRadius: 29, backgroundColor: "#000000", borderWidth: 2, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center", overflow: "hidden" },
   avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: "rgba(255,255,255,0.10)", alignItems: "center", justifyContent: "center" },
+  avatarImg: { width: 54, height: 54, borderRadius: 27 },
   profileInfo: { flex: 1, marginLeft: 12 },
   profileName: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
   profileUid: { color: "#AAAAAA", fontSize: 12, marginTop: 3 },
@@ -101,4 +196,8 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, color: "#FFFFFF", fontSize: 14, fontWeight: "700", marginLeft: 12 },
   rowValue: { color: "#AAAAAA", fontSize: 12, marginRight: 8 },
   chevron: { color: "#FFFFFF", fontSize: 20 },
+  toggle: { width: 44, height: 26, borderRadius: 13, backgroundColor: "rgba(255,255,255,0.20)", padding: 2, justifyContent: "center" },
+  toggleOn: { backgroundColor: "#FFFFFF" },
+  toggleDot: { width: 22, height: 22, borderRadius: 11, backgroundColor: "#AAAAAA" },
+  toggleDotOn: { backgroundColor: "#000000", alignSelf: "flex-end" },
 });
