@@ -1,15 +1,16 @@
-import React from "react";
-import { Tabs, useRouter } from "expo-router";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { Tabs } from "expo-router";
+import React, { useEffect, useRef } from "react";
 import {
+  Animated,
   Pressable,
   StyleSheet,
-  View,
   Text,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
 
 const NAV_ITEMS = [
   { name: "index", icon: "home-outline", label: "Home" },
@@ -21,10 +22,67 @@ const NAV_ITEMS = [
 
 const NAV_HEIGHT = 76;
 
+// Smooth button — springs down on press, springs back on release
+function SmoothTabButton({ onPress, children }: any) {
+  const scale = useRef(new Animated.Value(1)).current;
+
+  function onPressIn() {
+    Animated.spring(scale, {
+      toValue: 0.86,
+      useNativeDriver: true,
+      speed: 45,
+      bounciness: 10,
+    }).start();
+  }
+
+  function onPressOut() {
+    Animated.spring(scale, {
+      toValue: 1,
+      useNativeDriver: true,
+      speed: 35,
+      bounciness: 14,
+    }).start();
+  }
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      hitSlop={8}
+      style={styles.navItem}
+      onPress={onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
+    >
+      <Animated.View style={{ transform: [{ scale }], alignItems: "center", justifyContent: "center" }}>
+        {children}
+      </Animated.View>
+    </Pressable>
+  );
+}
+
 function TabIcon({ focused, icon, isInbox }: { focused: boolean; icon: any; isInbox: boolean }) {
+  const haloScale = useRef(new Animated.Value(focused ? 1 : 0.6)).current;
+  const haloOpacity = useRef(new Animated.Value(focused ? 1 : 0)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.spring(haloScale, {
+        toValue: focused ? 1 : 0.6,
+        useNativeDriver: true,
+        speed: 30,
+        bounciness: 12,
+      }),
+      Animated.timing(haloOpacity, {
+        toValue: focused ? 1 : 0,
+        duration: 180,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [focused]);
+
   return (
     <View style={styles.iconWrap}>
-      {focused && <View style={styles.activeHalo} />}
+      <Animated.View style={[styles.activeHalo, { transform: [{ scale: haloScale }], opacity: haloOpacity }]} />
       <MaterialCommunityIcons
         name={icon}
         size={27}
@@ -40,24 +98,18 @@ function TabIcon({ focused, icon, isInbox }: { focused: boolean; icon: any; isIn
 }
 
 export default function TabLayout() {
-  const router = useRouter();
   const insets = useSafeAreaInsets();
-
-  function goTo(name: string) {
-    if (name === "index") {
-      router.push("/(tabs)");
-    } else {
-      router.push(`/(tabs)/${name}` as any);
-    }
-  }
 
   return (
     <Tabs
+      detachInactiveScreens={false}
       screenOptions={{
         headerShown: false,
         tabBarStyle: { display: "none" },
+        animation: "fade",
+        freezeOnBlur: false,
       }}
-      tabBar={({ state }) => {
+      tabBar={({ state, navigation }) => {
         const currentRoute = state.routes[state.index]?.name;
 
         return (
@@ -94,16 +146,20 @@ export default function TabLayout() {
                   const isUpload = item.name === "create";
                   const isInbox = item.name === "notifications";
 
+                  function onPressTab() {
+                    const event = navigation.emit({
+                      type: "tabPress",
+                      target: state.routes[routeIndex].key,
+                      canPreventDefault: true,
+                    });
+                    // Smooth: navigate, don't push new screen every time
+                    if (!focused && !event.defaultPrevented) {
+                      navigation.navigate(item.name as never);
+                    }
+                  }
+
                   return (
-                    <Pressable
-                      key={item.name}
-                      accessibilityRole="button"
-                      accessibilityLabel={item.label}
-                      accessibilityState={{ selected: focused }}
-                      hitSlop={8}
-                      style={styles.navItem}
-                      onPress={() => goTo(item.name)}
-                    >
+                    <SmoothTabButton key={item.name} onPress={onPressTab}>
                       {isUpload ? (
                         <View style={styles.uploadOuter}>
                           <BlurView
@@ -131,7 +187,7 @@ export default function TabLayout() {
                       ) : (
                         <TabIcon focused={focused} icon={item.icon} isInbox={isInbox} />
                       )}
-                    </Pressable>
+                    </SmoothTabButton>
                   );
                 })}
               </View>
