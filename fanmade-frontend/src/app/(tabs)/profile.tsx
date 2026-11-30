@@ -5,7 +5,7 @@ import { useRouter } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import * as ImagePicker from "expo-image-picker";
-import * as FileSystem from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 import { useLanguage } from "../../lib/language";
 
 const API_URL = "https://fan-made-backend.nexchatofficialllc.workers.dev";
@@ -20,20 +20,29 @@ const FAMI_BIOS = [
   "New here, making my own lane. Watch, like, follow.",
 ];
 
-// R2 upload — NO FormData, base64 JSON, works on WiFi + mobile data
+// FINAL: base64 JSON -> Worker -> R2. No FormData, no blob.
 async function uploadImageToR2(localUri: string, folder: "avatars" | "banners"): Promise<string> {
   const base64 = await FileSystem.readAsStringAsync(localUri, { encoding: FileSystem.EncodingType.Base64 });
+  if (!base64 || base64.length < 100) throw new Error("Could not read image file");
+
   const res = await fetch(`${API_URL}/upload`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ fileBase64: base64, fileName: `${folder}-${USER_ID}-${Date.now()}.jpg`, folder, userId: USER_ID, contentType: "image/jpeg" }),
+    body: JSON.stringify({
+      fileBase64: base64,
+      fileName: `${folder}-${USER_ID}-${Date.now()}.jpg`,
+      folder,
+      userId: USER_ID,
+      contentType: "image/jpeg",
+    }),
   });
+
   const text = await res.text();
   let data: any = {};
   try { data = JSON.parse(text); } catch {}
-  if (!res.ok) throw new Error(`Worker ${res.status}: ${data?.error || text.slice(0, 200)}`);
+  if (!res.ok) throw new Error(`Worker ${res.status}: ${data?.error || text.slice(0, 200) || "no message"}`);
   const url = data.url || data.publicUrl || (data.key ? `${API_URL}/file/${data.key}` : null);
-  if (!url) throw new Error(`Worker OK but no url: ${text.slice(0, 200)}`);
+  if (!url) throw new Error(`Worker OK but no url returned: ${text.slice(0, 200)}`);
   return url;
 }
 
@@ -83,24 +92,36 @@ export default function Profile() {
   async function pickBanner() {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) return;
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.85, allowsEditing: true, aspect: [16, 9] });
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8, allowsEditing: true, aspect: [16, 9] });
     if (res.canceled || !res.assets[0]) return;
-    const localUri = res.assets[0].uri;
-    setBanner(localUri); setUploadingBanner(true);
-    try { const r2Url = await uploadImageToR2(localUri, "banners"); setBanner(r2Url); await fetch(`${API_URL}/profile/banner`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: USER_ID, banner: r2Url }) }); }
-    catch (e: any) { Alert.alert("Upload failed", e?.message || "Unknown error"); }
+    const oldBanner = banner;
+    setUploadingBanner(true);
+    try {
+      const r2Url = await uploadImageToR2(res.assets[0].uri, "banners");
+      setBanner(r2Url);
+      await fetch(`${API_URL}/profile/banner`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: USER_ID, banner: r2Url }) });
+    } catch (e: any) {
+      setBanner(oldBanner);
+      Alert.alert("Upload failed", e?.message || "Unknown error");
+    }
     setUploadingBanner(false);
   }
 
   async function pickAvatar() {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) return;
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.85, allowsEditing: true, aspect: [1, 1] });
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8, allowsEditing: true, aspect: [1, 1] });
     if (res.canceled || !res.assets[0]) return;
-    const localUri = res.assets[0].uri;
-    setAvatar(localUri); setUploadingAvatar(true);
-    try { const r2Url = await uploadImageToR2(localUri, "avatars"); setAvatar(r2Url); await fetch(`${API_URL}/profile/avatar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: USER_ID, avatar: r2Url }) }); }
-    catch (e: any) { Alert.alert("Upload failed", e?.message || "Unknown error"); }
+    const oldAvatar = avatar;
+    setUploadingAvatar(true);
+    try {
+      const r2Url = await uploadImageToR2(res.assets[0].uri, "avatars");
+      setAvatar(r2Url);
+      await fetch(`${API_URL}/profile/avatar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: USER_ID, avatar: r2Url }) });
+    } catch (e: any) {
+      setAvatar(oldAvatar);
+      Alert.alert("Upload failed", e?.message || "Unknown error");
+    }
     setUploadingAvatar(false);
   }
 
@@ -120,8 +141,9 @@ export default function Profile() {
   return (
     <SafeAreaView style={[styles.container, { paddingTop: insets.top }]} edges={["top"]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 120 }}>
+        {/* BANNER — full width, arranged */}
         <View style={styles.bannerWrap}>
-          {banner ? <Image source={{ uri: banner }} style={styles.banner} resizeMode="cover" /> : <View style={styles.bannerEmpty} />}
+          {banner ? <Image key={banner} source={{ uri: banner }} style={styles.banner} resizeMode="cover" /> : <View style={styles.bannerEmpty} />}
           <View style={styles.bannerShade} />
           <View style={styles.bannerTopRow}>
             <TouchableOpacity onPress={() => router.push("/(tabs)/profile/edit")} style={styles.iconGlass}><MaterialCommunityIcons name="pencil" size={18} color="#FFFFFF" /></TouchableOpacity>
@@ -134,14 +156,15 @@ export default function Profile() {
             {uploadingBanner ? <ActivityIndicator color="#FFFFFF" /> : !banner ? <Text style={styles.bannerText}>Tap to upload banner</Text> : <Text style={styles.bannerChange}>Change banner</Text>}
           </TouchableOpacity>
         </View>
+        {/* AVATAR — centered, overlapping banner, arranged */}
         <View style={styles.avatarWrap}>
           <TouchableOpacity onPress={pickAvatar} activeOpacity={0.9} style={styles.avatarBtn}>
-            {avatar ? <Image source={{ uri: avatar }} style={styles.avatar} /> : <View style={styles.avatarEmpty}><MaterialCommunityIcons name="account" size={44} color="#FFFFFF" /></View>}
+            {avatar ? <Image key={avatar} source={{ uri: avatar }} style={styles.avatar} /> : <View style={styles.avatarEmpty}><MaterialCommunityIcons name="account" size={44} color="#FFFFFF" /></View>}
             {uploadingAvatar && <View style={styles.avatarLoading}><ActivityIndicator color="#FFFFFF" /></View>}
             <View style={styles.avatarPlus}><Text style={styles.avatarPlusText}>+</Text></View>
           </TouchableOpacity>
         </View>
-        <Text style={styles.tapAvatar}>{uploadingAvatar ? "Uploading avatar..." : uploadingBanner ? "Uploading banner..." : "Tap avatar to upload"}</Text>
+        <Text style={styles.tapAvatar}>{uploadingAvatar ? "Uploading avatar to R2..." : uploadingBanner ? "Uploading banner to R2..." : "Tap avatar to upload"}</Text>
         <Text style={styles.name}>{name}</Text>
         <Text style={styles.uid}>UID: {uid}</Text>
         <Text style={styles.sectionLabel}>Bio</Text>
