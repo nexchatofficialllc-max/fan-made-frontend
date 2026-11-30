@@ -29,6 +29,7 @@ export default function CreateTab() {
   const [hashtag, setHashtag] = useState("");
   const [tagged, setTagged] = useState("");
   const [posting, setPosting] = useState(false);
+  const [toast, setToast] = useState("");
 
   async function loadLoopaGallery() {
     const { status } = await MediaLibrary.requestPermissionsAsync();
@@ -67,26 +68,29 @@ export default function CreateTab() {
     return "transparent";
   }
 
-  // REAL POST — uploads to R2 Worker, no fake
   async function onPost() {
     if (!videoUri) {
       Alert.alert("Select video first", "Pick a video from Loopa Gallery.");
       return;
     }
     setPosting(true);
+    setToast("Uploading...");
     try {
-      // 1. Upload real video to R2 via Worker
       const savedFileName = await uploadVideoToServer(videoUri);
+      console.log("Saved:", savedFileName, { filter, music, effect, desc, hashtag, tagged });
 
-      // 2. TODO: save post (savedFileName + filter + music + overlayText + effect + desc + hashtag + tagged) to your backend / Supabase
-      console.log("Saved to R2:", savedFileName, { filter, music, effect, desc, hashtag, tagged });
-
-      Alert.alert("Posted", `Video saved to R2 as ${savedFileName}`);
-      router.push("/(tabs)");
+      // Show Uploaded for 5 seconds, then go home
+      setToast("Uploaded");
+      setPosting(false);
+      setTimeout(() => {
+        setToast("");
+        router.push("/(tabs)");
+      }, 5000);
     } catch (e: any) {
-      Alert.alert("Upload failed", e.message || "Could not upload to R2. Check Worker URL in lib/upload.js");
+      setToast("");
+      setPosting(false);
+      Alert.alert("Upload failed", "Could not upload. Check your internet and try again.");
     }
-    setPosting(false);
   }
 
   return (
@@ -188,11 +192,17 @@ export default function CreateTab() {
             <Text style={styles.hashtagList}>Hashtag: {hashtag || "#loopa"}</Text>
 
             <TouchableOpacity style={styles.postBtn} onPress={onPost} disabled={posting}>
-              <Text style={styles.postBtnText}>{posting ? "Uploading to R2..." : "Post"}</Text>
+              <Text style={styles.postBtnText}>{posting ? "Uploading..." : "Post"}</Text>
             </TouchableOpacity>
           </>
         )}
       </ScrollView>
+
+      {toast !== "" && (
+        <View style={styles.toast}>
+          <Text style={styles.toastText}>{toast}</Text>
+        </View>
+      )}
     </SafeAreaView>
   );
 }
@@ -238,4 +248,6 @@ const styles = StyleSheet.create({
   hashtagList: { color: "#AAAAAA", fontSize: 12, marginTop: 12 },
   postBtn: { backgroundColor: "#FFFFFF", borderRadius: 999, paddingVertical: 14, alignItems: "center", marginTop: 16 },
   postBtnText: { color: "#000000", fontSize: 15, fontWeight: "900" },
+  toast: { position: "absolute", bottom: 30, left: 20, right: 20, backgroundColor: "#FFFFFF", borderRadius: 999, paddingVertical: 12, alignItems: "center" },
+  toastText: { color: "#000000", fontSize: 14, fontWeight: "800" },
 });
