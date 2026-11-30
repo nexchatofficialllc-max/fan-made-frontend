@@ -1,89 +1,190 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import React, { createContext, useContext, useState } from "react";
 
-export const LANGUAGES = [
-  { code: "en", label: "English (US)" },
-  { code: "fr", label: "French" },
-  { code: "es", label: "Spanish" },
-  { code: "ja", label: "Japanese" },
-  { code: "pt", label: "Portuguese" },
-  { code: "de", label: "German" },
-  { code: "it", label: "Italian" },
-  { code: "ko", label: "Korean" },
-  { code: "zh", label: "Chinese" },
-  { code: "hi", label: "Hindi" },
-  { code: "ar", label: "Arabic" },
-  { code: "ru", label: "Russian" },
-  { code: "tr", label: "Turkish" },
-  { code: "id", label: "Indonesian" },
-  { code: "nl", label: "Dutch" },
-];
+export const LANGS = [
+  { code: "en", label: "English" },
+  { code: "fr", label: "Français" },
+  { code: "es", label: "Español" },
+  { code: "de", label: "Deutsch" },
+  { code: "it", label: "Italiano" },
+  { code: "pt", label: "Português" },
+  { code: "zh", label: "中文" },
+  { code: "hi", label: "हिन्दी" },
+  { code: "ar", label: "العربية" },
+  { code: "ru", label: "Русский" },
+  { code: "ja", label: "日本語" },
+  { code: "ko", label: "한국어" },
+  { code: "tr", label: "Türkçe" },
+  { code: "id", label: "Bahasa Indonesia" },
+  { code: "nl", label: "Nederlands" },
+] as const;
+
+export type LangCode = (typeof LANGS)[number]["code"];
 
 const TEXTS: Record<string, Record<string, string>> = {
-  en: { home: "Home", explore: "Explore", create: "Create", inbox: "Inbox", profile: "Profile", forYou: "For You", noVideosYet: "No videos yet", search: "Search", searchPlaceholder: "Search videos...", noMessagesYet: "No messages yet", myVideosLibrary: "My video and Library", thingsLiked: "Things I liked", thingsReposted: "Things I reposted", viewers: "People that view my profile", video: "Video", post: "Post", description: "Description", hashtags: "Hashtags", postBtn: "Post", done: "Done", back: "‹ Back", next: "Next", like: "Like", comment: "Comment", library: "Library", createTitle: "Create", createSubtitle: "Turn your ideas into something the community can enjoy.", settings: "Settings", account: "Account", language: "Language", security: "Security & Privacy", notification: "Notification", help: "Help & Support", logout: "Log out", delete: "Delete Account", offline: "Offline - showing saved page • Tap to Retry", on: "On", off: "Off" },
-  fr: { home: "Accueil", explore: "Explorer", create: "Créer", inbox: "Boîte", profile: "Profil", forYou: "Pour vous", noVideosYet: "Aucune vidéo pour le moment", search: "Rechercher", searchPlaceholder: "Rechercher des vidéos...", noMessagesYet: "Aucun message pour le moment", myVideosLibrary: "Mes vidéos et Bibliothèque", thingsLiked: "Choses que j'ai aimées", thingsReposted: "Choses que j'ai repartagées", viewers: "Personnes qui ont vu mon profil", video: "Vidéo", post: "Publication", description: "Description", hashtags: "Hashtags", postBtn: "Publier", done: "Terminé", back: "‹ Retour", next: "Suivant", like: "J'aime", comment: "Commenter", library: "Bibliothèque", createTitle: "Créer", createSubtitle: "Transformez vos idées en quelque chose que la communauté peut apprécier.", settings: "Paramètres", account: "Compte", language: "Langue", security: "Sécurité & Confidentialité", notification: "Notification", help: "Aide & Support", logout: "Déconnexion", delete: "Supprimer le compte", offline: "Hors ligne - page enregistrée • Appuyez pour réessayer", on: "Activé", off: "Désactivé" },
-  es: { home: "Inicio", explore: "Explorar", create: "Crear", inbox: "Bandeja", profile: "Perfil", forYou: "Para ti", noVideosYet: "Aún no hay videos", search: "Buscar", searchPlaceholder: "Buscar videos...", noMessagesYet: "Aún no hay mensajes", myVideosLibrary: "Mis videos y Biblioteca", thingsLiked: "Cosas que me gustaron", thingsReposted: "Cosas que reposteé", viewers: "Personas que vieron mi perfil", video: "Video", post: "Publicación", description: "Descripción", hashtags: "Hashtags", postBtn: "Publicar", done: "Listo", back: "‹ Atrás", next: "Siguiente", like: "Me gusta", comment: "Comentar", library: "Biblioteca", createTitle: "Crear", createSubtitle: "Convierte tus ideas en algo que la comunidad pueda disfrutar.", settings: "Ajustes", account: "Cuenta", language: "Idioma", security: "Seguridad & Privacidad", notification: "Notificación", help: "Ayuda & Soporte", logout: "Cerrar sesión", delete: "Eliminar cuenta", offline: "Sin conexión - página guardada • Toca para reintentar", on: "Activado", off: "Desactivado" },
-  ja: { home: "ホーム", explore: "探索", create: "作成", inbox: "受信箱", profile: "プロフィール", forYou: "あなたへ", noVideosYet: "まだ動画がありません", search: "検索", searchPlaceholder: "動画を検索...", noMessagesYet: "まだメッセージがありません", myVideosLibrary: "マイ動画とライブラリ", thingsLiked: "いいねしたもの", thingsReposted: "リポストしたもの", viewers: "プロフィールを見た人", video: "動画", post: "投稿", description: "説明", hashtags: "ハッシュタグ", postBtn: "投稿", done: "完了", back: "‹ 戻る", next: "次へ", like: "いいね", comment: "コメント", library: "ライブラリ", createTitle: "作成", createSubtitle: "アイデアをコミュニティが楽しめるものに変えよう。", settings: "設定", account: "アカウント", language: "言語", security: "セキュリティ & プライバシー", notification: "通知", help: "ヘルプ & サポート", logout: "ログアウト", delete: "アカウントを削除", offline: "オフライン - 保存されたページ • タップして再試行", on: "オン", off: "オフ" },
-  pt: { home: "Início", explore: "Explorar", create: "Criar", inbox: "Caixa", profile: "Perfil", forYou: "Para você", noVideosYet: "Nenhum vídeo ainda", search: "Pesquisar", searchPlaceholder: "Pesquisar vídeos...", noMessagesYet: "Nenhuma mensagem ainda", myVideosLibrary: "Meus vídeos e Biblioteca", thingsLiked: "Coisas que curti", thingsReposted: "Coisas que repostei", viewers: "Pessoas que viram meu perfil", video: "Vídeo", post: "Publicação", description: "Descrição", hashtags: "Hashtags", postBtn: "Publicar", done: "Concluído", back: "‹ Voltar", next: "Próximo", like: "Curtir", comment: "Comentar", library: "Biblioteca", createTitle: "Criar", createSubtitle: "Transforme suas ideias em algo que a comunidade possa curtir.", settings: "Configurações", account: "Conta", language: "Idioma", security: "Segurança & Privacidade", notification: "Notificação", help: "Ajuda & Suporte", logout: "Sair", delete: "Excluir conta", offline: "Offline - página salva • Toque para tentar novamente", on: "Ligado", off: "Desligado" },
-  de: { home: "Start", explore: "Entdecken", create: "Erstellen", inbox: "Postfach", profile: "Profil", forYou: "Für dich", noVideosYet: "Noch keine Videos", search: "Suchen", searchPlaceholder: "Videos suchen...", noMessagesYet: "Noch keine Nachrichten", myVideosLibrary: "Meine Videos und Bibliothek", thingsLiked: "Dinge, die mir gefallen", thingsReposted: "Dinge, die ich repostet habe", viewers: "Personen, die mein Profil angesehen haben", video: "Video", post: "Beitrag", description: "Beschreibung", hashtags: "Hashtags", postBtn: "Posten", done: "Fertig", back: "‹ Zurück", next: "Weiter", like: "Gefällt mir", comment: "Kommentieren", library: "Bibliothek", createTitle: "Erstellen", createSubtitle: "Verwandle deine Ideen in etwas, das die Community genießen kann.", settings: "Einstellungen", account: "Konto", language: "Sprache", security: "Sicherheit & Datenschutz", notification: "Benachrichtigung", help: "Hilfe & Support", logout: "Abmelden", delete: "Konto löschen", offline: "Offline - gespeicherte Seite • Tippen zum Wiederholen", on: "An", off: "Aus" },
-  it: { home: "Home", explore: "Esplora", create: "Crea", inbox: "Posta", profile: "Profilo", forYou: "Per te", noVideosYet: "Ancora nessun video", search: "Cerca", searchPlaceholder: "Cerca video...", noMessagesYet: "Ancora nessun messaggio", myVideosLibrary: "I miei video e Libreria", thingsLiked: "Cose che mi sono piaciute", thingsReposted: "Cose che ho ripostato", viewers: "Persone che hanno visto il mio profilo", video: "Video", post: "Post", description: "Descrizione", hashtags: "Hashtag", postBtn: "Pubblica", done: "Fatto", back: "‹ Indietro", next: "Avanti", like: "Mi piace", comment: "Commenta", library: "Libreria", createTitle: "Crea", createSubtitle: "Trasforma le tue idee in qualcosa che la community può apprezzare.", settings: "Impostazioni", account: "Account", language: "Lingua", security: "Sicurezza & Privacy", notification: "Notifica", help: "Aiuto & Supporto", logout: "Esci", delete: "Elimina account", offline: "Offline - pagina salvata • Tocca per riprovare", on: "Attivo", off: "Disattivo" },
-  ko: { home: "홈", explore: "탐색", create: "만들기", inbox: "받은함", profile: "프로필", forYou: "추천", noVideosYet: "아직 영상이 없습니다", search: "검색", searchPlaceholder: "영상 검색...", noMessagesYet: "아직 메시지가 없습니다", myVideosLibrary: "내 영상과 라이브러리", thingsLiked: "좋아요한 것", thingsReposted: "리포스트한 것", viewers: "내 프로필을 본 사람", video: "영상", post: "게시물", description: "설명", hashtags: "해시태그", postBtn: "게시", done: "완료", back: "‹ 뒤로", next: "다음", like: "좋아요", comment: "댓글", library: "라이브러리", createTitle: "만들기", createSubtitle: "아이디어를 커뮤니티가 즐길 수 있는 것으로 바꾸세요.", settings: "설정", account: "계정", language: "언어", security: "보안 & 개인정보", notification: "알림", help: "도움말 & 지원", logout: "로그아웃", delete: "계정 삭제", offline: "오프라인 - 저장된 페이지 • 다시 시도하려면 탭", on: "켬", off: "끔" },
-  zh: { home: "首页", explore: "发现", create: "创作", inbox: "收件箱", profile: "个人主页", forYou: "为你推荐", noVideosYet: "暂无视频", search: "搜索", searchPlaceholder: "搜索视频...", noMessagesYet: "暂无消息", myVideosLibrary: "我的视频和书库", thingsLiked: "我喜欢的东西", thingsReposted: "我转发的东西", viewers: "看过我主页的人", video: "视频", post: "帖子", description: "描述", hashtags: "话题标签", postBtn: "发布", done: "完成", back: "‹ 返回", next: "下一步", like: "点赞", comment: "评论", library: "书库", createTitle: "创作", createSubtitle: "把你的想法变成社区可以享受的东西。", settings: "设置", account: "账号", language: "语言", security: "安全 & 隐私", notification: "通知", help: "帮助 & 支持", logout: "退出登录", delete: "删除账号", offline: "离线 - 已保存页面 • 点击重试", on: "开", off: "关" },
-  hi: { home: "होम", explore: "एक्सप्लोर", create: "बनाएं", inbox: "इनबॉक्स", profile: "प्रोफ़ाइल", forYou: "आपके लिए", noVideosYet: "अभी कोई वीडियो नहीं", search: "खोजें", searchPlaceholder: "वीडियो खोजें...", noMessagesYet: "अभी कोई संदेश नहीं", myVideosLibrary: "मेरे वीडियो और लाइब्रेरी", thingsLiked: "मुझे पसंद आई चीज़ें", thingsReposted: "मैंने रीपोस्ट की चीज़ें", viewers: "मेरी प्रोफ़ाइल देखने वाले लोग", video: "वीडियो", post: "पोस्ट", description: "विवरण", hashtags: "हैशटैग", postBtn: "पोस्ट", done: "हो गया", back: "‹ वापस", next: "आगे", like: "लाइक", comment: "टिप्पणी", library: "लाइब्रेरी", createTitle: "बनाएं", createSubtitle: "अपने आइडिया को ऐसी चीज़ में बदलें जिसे कम्युनिटी पसंद करे।", settings: "सेटिंग्स", account: "खाता", language: "भाषा", security: "सुरक्षा & गोपनीयता", notification: "अधिसूचना", help: "सहायता & समर्थन", logout: "लॉग आउट", delete: "खाता हटाएं", offline: "ऑफ़लाइन - सहेजा गया पेज • पुनः प्रयास के लिए टैप करें", on: "चालू", off: "बंद" },
-  ar: { home: "الرئيسية", explore: "استكشف", create: "إنشاء", inbox: "الوارد", profile: "الملف", forYou: "لك", noVideosYet: "لا توجد فيديوهات بعد", search: "بحث", searchPlaceholder: "ابحث عن فيديوهات...", noMessagesYet: "لا توجد رسائل بعد", myVideosLibrary: "فيديوهاتي والمكتبة", thingsLiked: "أشياء أعجبتني", thingsReposted: "أشياء أعدت نشرها", viewers: "الأشخاص الذين شاهدوا ملفي", video: "فيديو", post: "منشور", description: "الوصف", hashtags: "هاشتاغ", postBtn: "نشر", done: "تم", back: "‹ رجوع", next: "التالي", like: "إعجاب", comment: "تعليق", library: "المكتبة", createTitle: "إنشاء", createSubtitle: "حوّل أفكارك إلى شيء يستمتع به المجتمع.", settings: "الإعدادات", account: "الحساب", language: "اللغة", security: "الأمان & الخصوصية", notification: "الإشعار", help: "المساعدة & الدعم", logout: "تسجيل الخروج", delete: "حذف الحساب", offline: "غير متصل - صفحة محفوظة • اضغط لإعادة المحاولة", on: "تشغيل", off: "إيقاف" },
-  ru: { home: "Главная", explore: "Обзор", create: "Создать", inbox: "Входящие", profile: "Профиль", forYou: "Для вас", noVideosYet: "Пока нет видео", search: "Поиск", searchPlaceholder: "Поиск видео...", noMessagesYet: "Пока нет сообщений", myVideosLibrary: "Мои видео и Библиотека", thingsLiked: "Понравившееся", thingsReposted: "Репосты", viewers: "Люди, смотревшие мой профиль", video: "Видео", post: "Пост", description: "Описание", hashtags: "Хештеги", postBtn: "Опубликовать", done: "Готово", back: "‹ Назад", next: "Далее", like: "Нравится", comment: "Комментарий", library: "Библиотека", createTitle: "Создать", createSubtitle: "Превратите идеи в то, что понравится сообществу.", settings: "Настройки", account: "Аккаунт", language: "Язык", security: "Безопасность & Конфиденциальность", notification: "Уведомление", help: "Помощь & Поддержка", logout: "Выйти", delete: "Удалить аккаунт", offline: "Офлайн - сохранённая страница • Нажмите для повтора", on: "Вкл", off: "Выкл" },
-  tr: { home: "Anasayfa", explore: "Keşfet", create: "Oluştur", inbox: "Gelen Kutusu", profile: "Profil", forYou: "Senin için", noVideosYet: "Henüz video yok", search: "Ara", searchPlaceholder: "Video ara...", noMessagesYet: "Henüz mesaj yok", myVideosLibrary: "Videolarım ve Kitaplık", thingsLiked: "Beğendiklerim", thingsReposted: "Yeniden paylaştıklarım", viewers: "Profilime bakan kişiler", video: "Video", post: "Gönderi", description: "Açıklama", hashtags: "Etiketler", postBtn: "Paylaş", done: "Bitti", back: "‹ Geri", next: "İleri", like: "Beğen", comment: "Yorum", library: "Kitaplık", createTitle: "Oluştur", createSubtitle: "Fikirlerini topluluğun seveceği bir şeye dönüştür.", settings: "Ayarlar", account: "Hesap", language: "Dil", security: "Güvenlik & Gizlilik", notification: "Bildirim", help: "Yardım & Destek", logout: "Çıkış Yap", delete: "Hesabı Sil", offline: "Çevrimdışı - kayıtlı sayfa • Tekrar denemek için dokun", on: "Açık", off: "Kapalı" },
-  id: { home: "Beranda", explore: "Jelajahi", create: "Buat", inbox: "Kotak Masuk", profile: "Profil", forYou: "Untukmu", noVideosYet: "Belum ada video", search: "Cari", searchPlaceholder: "Cari video...", noMessagesYet: "Belum ada pesan", myVideosLibrary: "Video & Perpustakaan Saya", thingsLiked: "Hal yang saya sukai", thingsReposted: "Hal yang saya repost", viewers: "Orang yang melihat profil saya", video: "Video", post: "Postingan", description: "Deskripsi", hashtags: "Hashtag", postBtn: "Posting", done: "Selesai", back: "‹ Kembali", next: "Berikutnya", like: "Suka", comment: "Komentar", library: "Perpustakaan", createTitle: "Buat", createSubtitle: "Ubah idemu jadi sesuatu yang disukai komunitas.", settings: "Pengaturan", account: "Akun", language: "Bahasa", security: "Keamanan & Privasi", notification: "Notifikasi", help: "Bantuan & Dukungan", logout: "Keluar", delete: "Hapus Akun", offline: "Offline - halaman tersimpan • Ketuk untuk Coba Lagi", on: "Aktif", off: "Nonaktif" },
-  nl: { home: "Home", explore: "Ontdekken", create: "Maken", inbox: "Inbox", profile: "Profiel", forYou: "Voor jou", noVideosYet: "Nog geen video's", search: "Zoeken", searchPlaceholder: "Zoek video's...", noMessagesYet: "Nog geen berichten", myVideosLibrary: "Mijn video's en Bibliotheek", thingsLiked: "Dingen die ik leuk vond", thingsReposted: "Dingen die ik repostte", viewers: "Mensen die mijn profiel bekeken", video: "Video", post: "Post", description: "Beschrijving", hashtags: "Hashtags", postBtn: "Plaatsen", done: "Klaar", back: "‹ Terug", next: "Volgende", like: "Vind ik leuk", comment: "Reageren", library: "Bibliotheek", createTitle: "Maken", createSubtitle: "Verander je ideeën in iets waar de community van geniet.", settings: "Instellingen", account: "Account", language: "Taal", security: "Beveiliging & Privacy", notification: "Melding", help: "Hulp & Ondersteuning", logout: "Uitloggen", delete: "Account verwijderen", offline: "Offline - opgeslagen pagina • Tik om opnieuw te proberen", on: "Aan", off: "Uit" },
+  en: {
+    back: "Back", create: "Create", cancel: "Cancel",
+    pickVideo: "Pick video from Loopa Gallery", changeVideo: "Change video from Loopa Gallery",
+    suggests: "suggests", filter: "Filter", music: "Music", effect: "Effect",
+    textOnVideo: "Text on video", textPlaceholder: "Add text on video...",
+    tagSomeone: "Tag someone", noVideo: "No video selected", preview: "Preview",
+    uploading: "Uploading...", uploaded: "Uploaded",
+    selectVideoFirst: "Select video first", pickVideoMsg: "Pick a video from Loopa Gallery.",
+    uploadFailed: "Upload failed", uploadFailedMsg: "Could not upload. Check internet and try again.",
+    description: "Description", postBtn: "Post",
+    whatAreYouHereAs: "What are you here as?", chooseHow: "Choose how you want to use LOOPA.",
+    fan: "Fan", fanDesc: "Watch, follow, like, save, and join the community.",
+    creator: "Creator", creatorDesc: "Create and share videos and posts on LOOPA.",
+    creatorType: "Creator type", video: "Video", posts: "Posts", mixed: "Mixed",
+    whyCreator: "Why do you want to be a Creator? (bio)", tellAboutYou: "Tell us about you...",
+    sampleLink: "Sample link", linkPlaceholder: "Link to your video / post",
+    sending: "Sending...", submitCreatorApp: "Submit Creator Application", continue: "Continue",
+    appSent: "Application sent", appSentMsg: "Your Creator application is pending. We will review it.",
+    alreadyCreator: "Already Creator", alreadyCreatorMsg: "You are already a Creator.",
+    alreadyPending: "Already pending", alreadyPendingMsg: "You already have a pending application.",
+    error: "Error", home: "Home", search: "Search", explore: "Explore", inbox: "Inbox",
+    profile: "Profile", settings: "Settings", language: "Language",
+  },
+  fr: {
+    cancel: "Annuler", pickVideo: "Choisir une vidéo depuis Loopa Gallery", changeVideo: "Changer la vidéo depuis Loopa Gallery",
+    suggests: "suggère", filter: "Filtre", music: "Musique", effect: "Effet",
+    textOnVideo: "Texte sur la vidéo", textPlaceholder: "Ajouter du texte sur la vidéo...",
+    tagSomeone: "Identifier quelqu’un", noVideo: "Aucune vidéo sélectionnée", preview: "Aperçu",
+    uploading: "Téléchargement...", uploaded: "Téléchargé",
+    selectVideoFirst: "Sélectionnez d’abord une vidéo", pickVideoMsg: "Sélectionnez une vidéo depuis Loopa Gallery.",
+    uploadFailed: "Échec du téléchargement", uploadFailedMsg: "Impossible de télécharger. Vérifiez Internet et réessayez.",
+  },
+  es: {
+    cancel: "Cancelar", pickVideo: "Elegir video de Loopa Gallery", changeVideo: "Cambiar video de Loopa Gallery",
+    suggests: "sugiere", filter: "Filtro", music: "Música", effect: "Efecto",
+    textOnVideo: "Texto en el video", textPlaceholder: "Añadir texto en el video...",
+    tagSomeone: "Etiquetar a alguien", noVideo: "Ningún video seleccionado", preview: "Vista previa",
+    uploading: "Subiendo...", uploaded: "Subido",
+    selectVideoFirst: "Selecciona primero un video", pickVideoMsg: "Elige un video de Loopa Gallery.",
+    uploadFailed: "Error al subir", uploadFailedMsg: "No se pudo subir. Revisa Internet e inténtalo de nuevo.",
+  },
+  de: {
+    cancel: "Abbrechen", pickVideo: "Video aus Loopa Gallery wählen", changeVideo: "Video aus Loopa Gallery ändern",
+    suggests: "schlägt vor", filter: "Filter", music: "Musik", effect: "Effekt",
+    textOnVideo: "Text auf Video", textPlaceholder: "Text auf Video hinzufügen...",
+    tagSomeone: "Jemanden markieren", noVideo: "Kein Video ausgewählt", preview: "Vorschau",
+    uploading: "Wird hochgeladen...", uploaded: "Hochgeladen",
+    selectVideoFirst: "Wähle zuerst ein Video", pickVideoMsg: "Wähle ein Video aus Loopa Gallery.",
+    uploadFailed: "Upload fehlgeschlagen", uploadFailedMsg: "Konnte nicht hochladen. Prüfe Internet und versuche es erneut.",
+  },
+  it: {
+    cancel: "Annulla", pickVideo: "Scegli video da Loopa Gallery", changeVideo: "Cambia video da Loopa Gallery",
+    suggests: "suggerisce", filter: "Filtro", music: "Musica", effect: "Effetto",
+    textOnVideo: "Testo sul video", textPlaceholder: "Aggiungi testo sul video...",
+    tagSomeone: "Tagga qualcuno", noVideo: "Nessun video selezionato", preview: "Anteprima",
+    uploading: "Caricamento...", uploaded: "Caricato",
+    selectVideoFirst: "Seleziona prima un video", pickVideoMsg: "Scegli un video da Loopa Gallery.",
+    uploadFailed: "Caricamento non riuscito", uploadFailedMsg: "Impossibile caricare. Controlla Internet e riprova.",
+  },
+  pt: {
+    cancel: "Cancelar", pickVideo: "Escolher vídeo da Loopa Gallery", changeVideo: "Alterar vídeo da Loopa Gallery",
+    suggests: "sugere", filter: "Filtro", music: "Música", effect: "Efeito",
+    textOnVideo: "Texto no vídeo", textPlaceholder: "Adicionar texto no vídeo...",
+    tagSomeone: "Marcar alguém", noVideo: "Nenhum vídeo selecionado", preview: "Prévia",
+    uploading: "Enviando...", uploaded: "Enviado",
+    selectVideoFirst: "Selecione primeiro um vídeo", pickVideoMsg: "Escolha um vídeo da Loopa Gallery.",
+    uploadFailed: "Falha no envio", uploadFailedMsg: "Não foi possível enviar. Verifique a internet e tente novamente.",
+  },
+  zh: {
+    cancel: "取消", pickVideo: "从 Loopa Gallery 选择视频", changeVideo: "从 Loopa Gallery 更换视频",
+    suggests: "推荐", filter: "滤镜", music: "音乐", effect: "特效",
+    textOnVideo: "视频上的文字", textPlaceholder: "在视频上添加文字...",
+    tagSomeone: "标记某人", noVideo: "还没选择视频", preview: "预览",
+    uploading: "上传中...", uploaded: "已上传",
+    selectVideoFirst: "请先选择视频", pickVideoMsg: "请从 Loopa Gallery 选择视频。",
+    uploadFailed: "上传失败", uploadFailedMsg: "无法上传。请检查网络后重试。",
+  },
+  hi: {
+    cancel: "रद्द करें", pickVideo: "Loopa Gallery से वीडियो चुनें", changeVideo: "Loopa Gallery से वीडियो बदलें",
+    suggests: "सुझाव", filter: "फ़िल्टर", music: "संगीत", effect: "इफ़ेक्ट",
+    textOnVideo: "वीडियो पर टेक्स्ट", textPlaceholder: "वीडियो पर टेक्स्ट जोड़ें...",
+    tagSomeone: "किसी को टैग करें", noVideo: "अभी कोई वीडियो नहीं", preview: "प्रीव्यू",
+    uploading: "अपलोड हो रहा है...", uploaded: "अपलोड हो गया",
+    selectVideoFirst: "पहले वीडियो चुनें", pickVideoMsg: "Loopa Gallery से वीडियो चुनें।",
+    uploadFailed: "अपलोड विफल", uploadFailedMsg: "अपलोड नहीं हो सका। इंटरनेट जांचें और फिर से प्रयास करें।",
+  },
+  ar: {
+    cancel: "إلغاء", pickVideo: "اختر فيديو من Loopa Gallery", changeVideo: "تغيير الفيديو من Loopa Gallery",
+    suggests: "يقترح", filter: "فلتر", music: "موسيقى", effect: "تأثير",
+    textOnVideo: "نص على الفيديو", textPlaceholder: "أضف نصًا على الفيديو...",
+    tagSomeone: "الإشارة إلى شخص", noVideo: "لم يتم اختيار فيديو بعد", preview: "معاينة",
+    uploading: "جارٍ الرفع...", uploaded: "تم الرفع",
+    selectVideoFirst: "اختر فيديو أولاً", pickVideoMsg: "اختر فيديو من Loopa Gallery.",
+    uploadFailed: "فشل الرفع", uploadFailedMsg: "تعذر الرفع. تحقق من الإنترنت وحاول مجددًا.",
+  },
+  ru: {
+    cancel: "Отмена", pickVideo: "Выбрать видео из Loopa Gallery", changeVideo: "Изменить видео из Loopa Gallery",
+    suggests: "предлагает", filter: "Фильтр", music: "Музыка", effect: "Эффект",
+    textOnVideo: "Текст на видео", textPlaceholder: "Добавить текст на видео...",
+    tagSomeone: "Отметить кого-то", noVideo: "Видео ещё не выбрано", preview: "Предпросмотр",
+    uploading: "Загрузка...", uploaded: "Загружено",
+    selectVideoFirst: "Сначала выберите видео", pickVideoMsg: "Выберите видео из Loopa Gallery.",
+    uploadFailed: "Ошибка загрузки", uploadFailedMsg: "Не удалось загрузить. Проверьте интернет и попробуйте снова.",
+  },
+  ja: {
+    cancel: "キャンセル", pickVideo: "Loopa Gallery から動画を選ぶ", changeVideo: "Loopa Gallery から動画を変更",
+    suggests: "おすすめ", filter: "フィルター", music: "音楽", effect: "エフェクト",
+    textOnVideo: "動画上のテキスト", textPlaceholder: "動画にテキストを追加...",
+    tagSomeone: "誰かをタグ付け", noVideo: "動画が未選択", preview: "プレビュー",
+    uploading: "アップロード中...", uploaded: "アップロード完了",
+    selectVideoFirst: "まず動画を選んでください", pickVideoMsg: "Loopa Gallery から動画を選んでください。",
+    uploadFailed: "アップロード失敗", uploadFailedMsg: "アップロードできませんでした。インターネットを確認して再試行してください。",
+  },
+  ko: {
+    cancel: "취소", pickVideo: "Loopa Gallery에서 동영상 선택", changeVideo: "Loopa Gallery에서 동영상 변경",
+    suggests: "추천", filter: "필터", music: "음악", effect: "효과",
+    textOnVideo: "동영상 위 텍스트", textPlaceholder: "동영상에 텍스트 추가...",
+    tagSomeone: "누군가 태그하기", noVideo: "선택된 동영상 없음", preview: "미리보기",
+    uploading: "업로드 중...", uploaded: "업로드됨",
+    selectVideoFirst: "먼저 동영상을 선택하세요", pickVideoMsg: "Loopa Gallery에서 동영상을 선택하세요.",
+    uploadFailed: "업로드 실패", uploadFailedMsg: "업로드할 수 없습니다. 인터넷을 확인하고 다시 시도하세요.",
+  },
+  tr: {
+    cancel: "İptal", pickVideo: "Loopa Gallery'den video seç", changeVideo: "Loopa Gallery'den videoyu değiştir",
+    suggests: "öneriyor", filter: "Filtre", music: "Müzik", effect: "Efekt",
+    textOnVideo: "Videodaki metin", textPlaceholder: "Videoya metin ekle...",
+    tagSomeone: "Birini etiketle", noVideo: "Video seçilmedi", preview: "Önizleme",
+    uploading: "Yükleniyor...", uploaded: "Yüklendi",
+    selectVideoFirst: "Önce video seç", pickVideoMsg: "Loopa Gallery'den video seç.",
+    uploadFailed: "Yükleme başarısız", uploadFailedMsg: "Yüklenemedi. İnterneti kontrol edip tekrar dene.",
+  },
+  id: {
+    cancel: "Batal", pickVideo: "Pilih video dari Loopa Gallery", changeVideo: "Ubah video dari Loopa Gallery",
+    suggests: "menyarankan", filter: "Filter", music: "Musik", effect: "Efek",
+    textOnVideo: "Teks di video", textPlaceholder: "Tambah teks di video...",
+    tagSomeone: "Tandai seseorang", noVideo: "Belum ada video", preview: "Pratinjau",
+    uploading: "Mengunggah...", uploaded: "Terunggah",
+    selectVideoFirst: "Pilih video dulu", pickVideoMsg: "Pilih video dari Loopa Gallery.",
+    uploadFailed: "Gagal mengunggah", uploadFailedMsg: "Tidak bisa mengunggah. Periksa internet dan coba lagi.",
+  },
+  nl: {
+    cancel: "Annuleren", pickVideo: "Kies video uit Loopa Gallery", changeVideo: "Wijzig video uit Loopa Gallery",
+    suggests: "stelt voor", filter: "Filter", music: "Muziek", effect: "Effect",
+    textOnVideo: "Tekst op video", textPlaceholder: "Tekst op video toevoegen...",
+    tagSomeone: "Iemand taggen", noVideo: "Geen video geselecteerd", preview: "Voorbeeld",
+    uploading: "Uploaden...", uploaded: "Geüpload",
+    selectVideoFirst: "Kies eerst een video", pickVideoMsg: "Kies een video uit Loopa Gallery.",
+    uploadFailed: "Upload mislukt", uploadFailedMsg: "Kon niet uploaden. Controleer internet en probeer opnieuw.",
+  },
 };
 
-type LangCtx = { code: string; t: (k: string) => string; setLanguage: (code: string) => void; label: string };
-const CREATE_TEXTS: Record<string, Record<string, string>> = {
-  en: { cancel: "Cancel", pickVideo: "Pick video from Loopa Gallery", changeVideo: "Change video from Loopa Gallery", suggests: "suggests", filter: "Filter", music: "Music", effect: "Effect", textOnVideo: "Text on video", textPlaceholder: "Add text on video...", tagSomeone: "Tag someone", noVideo: "No video picked yet", preview: "Preview", uploading: "Uploading...", uploaded: "Uploaded", selectVideoFirst: "Select video first", pickVideoMsg: "Pick a video from Loopa Gallery.", uploadFailed: "Upload failed", uploadFailedMsg: "Could not upload. Check your internet and try again." },
-  fr: { cancel: "Annuler", pickVideo: "Choisir une vidéo dans Loopa Gallery", changeVideo: "Changer de vidéo dans Loopa Gallery", suggests: "suggère", filter: "Filtre", music: "Musique", effect: "Effet", textOnVideo: "Texte sur la vidéo", textPlaceholder: "Ajouter du texte sur la vidéo...", tagSomeone: "Identifier quelqu’un", noVideo: "Aucune vidéo choisie", preview: "Aperçu", uploading: "Téléchargement...", uploaded: "Téléchargé", selectVideoFirst: "Choisissez d’abord une vidéo", pickVideoMsg: "Choisissez une vidéo dans Loopa Gallery.", uploadFailed: "Échec du téléchargement", uploadFailedMsg: "Impossible de télécharger. Vérifiez votre connexion et réessayez." },
-  es: { cancel: "Cancelar", pickVideo: "Elegir video de Loopa Gallery", changeVideo: "Cambiar video de Loopa Gallery", suggests: "sugiere", filter: "Filtro", music: "Música", effect: "Efecto", textOnVideo: "Texto en el video", textPlaceholder: "Añadir texto en el video...", tagSomeone: "Etiquetar a alguien", noVideo: "Aún no hay video", preview: "Vista previa", uploading: "Subiendo...", uploaded: "Subido", selectVideoFirst: "Elige primero un video", pickVideoMsg: "Elige un video de Loopa Gallery.", uploadFailed: "Error al subir", uploadFailedMsg: "No se pudo subir. Revisa tu internet e inténtalo de nuevo." },
-  ja: { cancel: "キャンセル", pickVideo: "Loopa Galleryから動画を選ぶ", changeVideo: "Loopa Galleryから動画を変更", suggests: "おすすめ", filter: "フィルター", music: "音楽", effect: "エフェクト", textOnVideo: "動画にテキスト", textPlaceholder: "動画にテキストを追加...", tagSomeone: "タグ付け", noVideo: "まだ動画がありません", preview: "プレビュー", uploading: "アップロード中...", uploaded: "アップロード完了", selectVideoFirst: "まず動画を選んでください", pickVideoMsg: "Loopa Galleryから動画を選んでください。", uploadFailed: "アップロード失敗", uploadFailedMsg: "アップロードできませんでした。インターネットを確認してもう一度試してください。" },
-  pt: { cancel: "Cancelar", pickVideo: "Escolher vídeo da Loopa Gallery", changeVideo: "Mudar vídeo da Loopa Gallery", suggests: "sugere", filter: "Filtro", music: "Música", effect: "Efeito", textOnVideo: "Texto no vídeo", textPlaceholder: "Adicionar texto no vídeo...", tagSomeone: "Marcar alguém", noVideo: "Nenhum vídeo ainda", preview: "Prévia", uploading: "Enviando...", uploaded: "Enviado", selectVideoFirst: "Escolha um vídeo primeiro", pickVideoMsg: "Escolha um vídeo da Loopa Gallery.", uploadFailed: "Falha no envio", uploadFailedMsg: "Não foi possível enviar. Verifique sua internet e tente novamente." },
-  de: { cancel: "Abbrechen", pickVideo: "Video aus Loopa Gallery wählen", changeVideo: "Video aus Loopa Gallery ändern", suggests: "schlägt vor", filter: "Filter", music: "Musik", effect: "Effekt", textOnVideo: "Text auf Video", textPlaceholder: "Text auf Video hinzufügen...", tagSomeone: "Jemanden markieren", noVideo: "Noch kein Video", preview: "Vorschau", uploading: "Hochladen...", uploaded: "Hochgeladen", selectVideoFirst: "Wähle zuerst ein Video", pickVideoMsg: "Wähle ein Video aus der Loopa Gallery.", uploadFailed: "Hochladen fehlgeschlagen", uploadFailedMsg: "Konnte nicht hochladen. Prüfe dein Internet und versuche es erneut." },
-  it: { cancel: "Annulla", pickVideo: "Scegli video da Loopa Gallery", changeVideo: "Cambia video da Loopa Gallery", suggests: "suggerisce", filter: "Filtro", music: "Musica", effect: "Effetto", textOnVideo: "Testo sul video", textPlaceholder: "Aggiungi testo sul video...", tagSomeone: "Tagga qualcuno", noVideo: "Nessun video ancora", preview: "Anteprima", uploading: "Caricamento...", uploaded: "Caricato", selectVideoFirst: "Scegli prima un video", pickVideoMsg: "Scegli un video da Loopa Gallery.", uploadFailed: "Caricamento non riuscito", uploadFailedMsg: "Impossibile caricare. Controlla la connessione e riprova." },
-  ko: { cancel: "취소", pickVideo: "Loopa Gallery에서 영상 선택", changeVideo: "Loopa Gallery에서 영상 변경", suggests: "추천", filter: "필터", music: "음악", effect: "효과", textOnVideo: "영상에 텍스트", textPlaceholder: "영상에 텍스트 추가...", tagSomeone: "태그하기", noVideo: "아직 영상 없음", preview: "미리보기", uploading: "업로드 중...", uploaded: "업로드됨", selectVideoFirst: "먼저 영상을 선택하세요", pickVideoMsg: "Loopa Gallery에서 영상을 선택하세요.", uploadFailed: "업로드 실패", uploadFailedMsg: "업로드할 수 없습니다. 인터넷을 확인하고 다시 시도하세요." },
-  zh: { cancel: "取消", pickVideo: "从 Loopa Gallery 选择视频", changeVideo: "从 Loopa Gallery 更换视频", suggests: "推荐", filter: "滤镜", music: "音乐", effect: "特效", textOnVideo: "视频上的文字", textPlaceholder: "在视频上添加文字...", tagSomeone: "标记某人", noVideo: "还没选择视频", preview: "预览", uploading: "上传中...", uploaded: "已上传", selectVideoFirst: "请先选择视频", pickVideoMsg: "请从 Loopa Gallery 选择视频。", uploadFailed: "上传失败", uploadFailedMsg: "无法上传。请检查网络后重试。" },
-  hi: { cancel: "रद्द करें", pickVideo: "Loopa Gallery से वीडियो चुनें", changeVideo: "Loopa Gallery से वीडियो बदलें", suggests: "सुझाव", filter: "फ़िल्टर", music: "संगीत", effect: "इफ़ेक्ट", textOnVideo: "वीडियो पर टेक्स्ट", textPlaceholder: "वीडियो पर टेक्स्ट जोड़ें...", tagSomeone: "किसी को टैग करें", noVideo: "अभी कोई वीडियो नहीं", preview: "प्रीव्यू", uploading: "अपलोड हो रहा है...", uploaded: "अपलोड हो गया", selectVideoFirst: "पहले वीडियो चुनें", pickVideoMsg: "Loopa Gallery से वीडियो चुनें।", uploadFailed: "अपलोड विफल", uploadFailedMsg: "अपलोड नहीं हो सका। इंटरनेट जांचें और फिर से प्रयास करें।" },
-  ar: { cancel: "إلغاء", pickVideo: "اختر فيديو من Loopa Gallery", changeVideo: "تغيير الفيديو من Loopa Gallery", suggests: "يقترح", filter: "فلتر", music: "موسيقى", effect: "تأثير", textOnVideo: "نص على الفيديو", textPlaceholder: "أضف نصًا على الفيديو...", tagSomeone: "الإشارة إلى شخص", noVideo: "لم يتم اختيار فيديو بعد", preview: "معاينة", uploading: "جارٍ الرفع...", uploaded: "تم الرفع", selectVideoFirst: "اختر فيديو أولاً", pickVideoMsg: "اختر فيديو من Loopa Gallery.", uploadFailed: "فشل الرفع", uploadFailedMsg: "تعذر الرفع. تحقق من الإنترنت وحاول مجددًا." },
-  ru: { cancel: "Отмена", pickVideo: "Выбрать видео из Loopa Gallery", changeVideo: "Изменить видео из Loopa Gallery", suggests: "предлагает", filter: "Фильтр", music: "Музыка", effect: "Эффект", textOnVideo: "Текст на видео", textPlaceholder: "Добавить текст на видео...", tagSomeone: "Отметить кого-то", noVideo: "Видео ещё не выбрано", preview: "Предпросмотр", uploading: "Загрузка...", uploaded: "Загружено", selectVideoFirst: "Сначала выберите видео", pickVideoMsg: "Выберите видео из Loopa Gallery.", uploadFailed: "Ошибка загрузки", uploadFailedMsg: "Не удалось загрузить. Проверьте интернет и попробуйте снова." },
-  tr: { cancel: "İptal", pickVideo: "Loopa Gallery'den video seç", changeVideo: "Loopa Gallery'den videoyu değiştir", suggests: "öneriyor", filter: "Filtre", music: "Müzik", effect: "Efekt", textOnVideo: "Videoda yazı", textPlaceholder: "Videoya yazı ekle...", tagSomeone: "Birini etiketle", noVideo: "Henüz video seçilmedi", preview: "Önizleme", uploading: "Yükleniyor...", uploaded: "Yüklendi", selectVideoFirst: "Önce video seç", pickVideoMsg: "Loopa Gallery'den video seç.", uploadFailed: "Yükleme başarısız", uploadFailedMsg: "Yüklenemedi. İnternetini kontrol edip tekrar dene." },
-  id: { cancel: "Batal", pickVideo: "Pilih video dari Loopa Gallery", changeVideo: "Ubah video dari Loopa Gallery", suggests: "menyarankan", filter: "Filter", music: "Musik", effect: "Efek", textOnVideo: "Teks di video", textPlaceholder: "Tambah teks di video...", tagSomeone: "Tandai seseorang", noVideo: "Belum ada video", preview: "Pratinjau", uploading: "Mengunggah...", uploaded: "Terunggah", selectVideoFirst: "Pilih video dulu", pickVideoMsg: "Pilih video dari Loopa Gallery.", uploadFailed: "Gagal mengunggah", uploadFailedMsg: "Tidak bisa mengunggah. Periksa internet dan coba lagi." },
-  nl: { cancel: "Annuleren", pickVideo: "Kies video uit Loopa Gallery", changeVideo: "Wijzig video uit Loopa Gallery", suggests: "stelt voor", filter: "Filter", music: "Muziek", effect: "Effect", textOnVideo: "Tekst op video", textPlaceholder: "Voeg tekst toe op video...", tagSomeone: "Iemand taggen", noVideo: "Nog geen video gekozen", preview: "Voorbeeld", uploading: "Uploaden...", uploaded: "Geüpload", selectVideoFirst: "Kies eerst een video", pickVideoMsg: "Kies een video uit Loopa Gallery.", uploadFailed: "Uploaden mislukt", uploadFailedMsg: "Kon niet uploaden. Controleer je internet en probeer opnieuw." },
-};
-const Ctx = createContext<LangCtx>({ code: "en", t: (k) => k, setLanguage: () => {}, label: "English (US)" });
+type Ctx = { code: LangCode; setLanguage: (c: LangCode) => void; t: (k: string) => string };
+const LanguageContext = createContext<Ctx>({ code: "en", setLanguage: () => {}, t: (k) => k });
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [code, setCode] = useState("en");
-  useEffect(() => {
-    AsyncStorage.getItem("loopa_language_code").then((v) => { if (v) setCode(v); });
-  }, []);
-  async function setLanguage(c: string) {
-    setCode(c);
-    await AsyncStorage.setItem("loopa_language_code", c);
-  }
-  const t = (k: string) => TEXTS[code]?.[k] ?? CREATE_TEXTS[code]?.[k] ?? TEXTS["en"][k] ?? CREATE_TEXTS["en"][k] ?? k;
-  zh: { cancel: "取消", pickVideo: "从 Loopa Gallery 选择视频", changeVideo: "从 Loopa Gallery 更换视频", suggests: "推荐", filter: "滤镜", music: "音乐", effect: "特效", textOnVideo: "视频上的文字", textPlaceholder: "在视频上添加文字...", tagSomeone: "标记某人", noVideo: "还没选择视频", preview: "预览", uploading: "上传中...", uploaded: "已上传", selectVideoFirst: "请先选择视频", pickVideoMsg: "请从 Loopa Gallery 选择视频。", uploadFailed: "上传失败", uploadFailedMsg: "无法上传。请检查网络后重试。" },
-  hi: { cancel: "रद्द करें", pickVideo: "Loopa Gallery से वीडियो चुनें", changeVideo: "Loopa Gallery से वीडियो बदलें", suggests: "सुझाव", filter: "फ़िल्टर", music: "संगीत", effect: "इफ़ेक्ट", textOnVideo: "वीडियो पर टेक्स्ट", textPlaceholder: "वीडियो पर टेक्स्ट जोड़ें...", tagSomeone: "किसी को टैग करें", noVideo: "अभी कोई वीडियो नहीं", preview: "प्रीव्यू", uploading: "अपलोड हो रहा है...", uploaded: "अपलोड हो गया", selectVideoFirst: "पहले वीडियो चुनें", pickVideoMsg: "Loopa Gallery से वीडियो चुनें।", uploadFailed: "अपलोड विफल", uploadFailedMsg: "अपलोड नहीं हो सका। इंटरनेट जांचें और फिर से प्रयास करें।" },
-  ar: { cancel: "إلغاء", pickVideo: "اختر فيديو من Loopa Gallery", changeVideo: "تغيير الفيديو من Loopa Gallery", suggests: "يقترح", filter: "فلتر", music: "موسيقى", effect: "تأثير", textOnVideo: "نص على الفيديو", textPlaceholder: "أضف نصًا على الفيديو...", tagSomeone: "الإشارة إلى شخص", noVideo: "لم يتم اختيار فيديو بعد", preview: "معاينة", uploading: "جارٍ الرفع...", uploaded: "تم الرفع", selectVideoFirst: "اختر فيديو أولاً", pickVideoMsg: "اختر فيديو من Loopa Gallery.", uploadFailed: "فشل الرفع", uploadFailedMsg: "تعذر الرفع. تحقق من الإنترنت وحاول مجددًا." },
-  ru: { cancel: "Отмена", pickVideo: "Выбрать видео из Loopa Gallery", changeVideo: "Изменить видео из Loopa Gallery", suggests: "предлагает", filter: "Фильтр", music: "Музыка", effect: "Эффект", textOnVideo: "Текст на видео", textPlaceholder: "Добавить текст на видео...", tagSomeone: "Отметить кого-то", noVideo: "Видео ещё не выбрано", preview: "Предпросмотр", uploading: "Загрузка...", uploaded: "Загружено", selectVideoFirst: "Сначала выберите видео", pickVideoMsg: "Выберите видео из Loopa Gallery.", uploadFailed: "Ошибка загрузки", uploadFailedMsg: "Не удалось загрузить. Проверьте интернет и попробуйте снова." },
-  tr: { cancel: "İptal", pickVideo: "Loopa Gallery'den video seç", changeVideo: "Loopa Gallery'den videoyu değiştir", suggests: "öneriyor", filter: "Filtre", music: "Müzik", effect: "Efekt", textOnVideo: "Videoda yazı", textPlaceholder: "Videoya yazı ekle...", tagSomeone: "Birini etiketle", noVideo: "Henüz video seçilmedi", preview: "Önizleme", uploading: "Yükleniyor...", uploaded: "Yüklendi", selectVideoFirst: "Önce video seç", pickVideoMsg: "Loopa Gallery'den video seç.", uploadFailed: "Yükleme başarısız", uploadFailedMsg: "Yüklenemedi. İnternetini kontrol edip tekrar dene." },
-  id: { cancel: "Batal", pickVideo: "Pilih video dari Loopa Gallery", changeVideo: "Ubah video dari Loopa Gallery", suggests: "menyarankan", filter: "Filter", music: "Musik", effect: "Efek", textOnVideo: "Teks di video", textPlaceholder: "Tambah teks di video...", tagSomeone: "Tandai seseorang", noVideo: "Belum ada video", preview: "Pratinjau", uploading: "Mengunggah...", uploaded: "Terunggah", selectVideoFirst: "Pilih video dulu", pickVideoMsg: "Pilih video dari Loopa Gallery.", uploadFailed: "Gagal mengunggah", uploadFailedMsg: "Tidak bisa mengunggah. Periksa internet dan coba lagi." },
-  nl: { cancel: "Annuleren", pickVideo: "Kies video uit Loopa Gallery", changeVideo: "Wijzig video uit Loopa Gallery", suggests: "stelt voor", filter: "Filter", music: "Muziek", effect: "Effect", textOnVideo: "Tekst op video", textPlaceholder: "Voeg tekst toe op video...", tagSomeone: "Iemand taggen", noVideo: "Nog geen video gekozen", preview: "Voorbeeld", uploading: "Uploaden...", uploaded: "Geüpload", selectVideoFirst: "Kies eerst een video", pickVideoMsg: "Kies een video uit Loopa Gallery.", uploadFailed: "Uploaden mislukt", uploadFailedMsg: "Kon niet uploaden. Controleer je internet en probeer opnieuw." },
-};
-
-const Ctx = createContext<LangCtx>({ code: "en", t: (k) => k, setLanguage: () => {}, label: "English (US)" });
-
-export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [code, setCode] = useState("en");
-  useEffect(() => { AsyncStorage.getItem("loopa-language").then((v) => { if (v) setCode(v); }).catch(() => {}); }, []);
-  const setLanguage = (c: string) => { setCode(c); AsyncStorage.setItem("loopa-language", c).catch(() => {}); };
-  const t = (k: string) => TEXTS[code]?.[k] ?? CREATE_TEXTS[code]?.[k] ?? TEXTS["en"][k] ?? CREATE_TEXTS["en"][k] ?? k;
-  const label = LANGUAGES.find((l) => l.code === code)?.label ?? "English (US)";
-  return <Ctx.Provider value={{ code, t, setLanguage, label }}>{children}</Ctx.Provider>;
+  const [code, setCode] = useState<LangCode>("en");
+  const t = (k: string) => TEXTS[code]?.[k] ?? TEXTS["en"][k] ?? k;
+  return (
+    <LanguageContext.Provider value={{ code, setLanguage: setCode, t }}>
+      {children}
+    </LanguageContext.Provider>
+  );
 }
-export function useLanguage() { return useContext(Ctx); }
+
+export function useLanguage() {
+  return useContext(LanguageContext);
+}
