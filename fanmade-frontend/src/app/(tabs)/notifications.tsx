@@ -1,11 +1,7 @@
 import React from "react";
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { BlurView } from "expo-blur";
-import { LinearGradient } from "expo-linear-gradient";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { getFamiAvatar } from "../../lib/fami-avatar";
 import ChatSheet from "../../components/ChatSheet";
 
 const initialFriends = [
@@ -17,13 +13,8 @@ const initialFriends = [
 export default function NotificationsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [famiImage, setFamiImage] = React.useState<string | null>(null);
   const [friends, setFriends] = React.useState(initialFriends);
   const [openFriend, setOpenFriend] = React.useState<(typeof initialFriends)[0] | null>(null);
-
-  React.useEffect(() => {
-    (async () => { const a = await getFamiAvatar(); if (a) setFamiImage(a); })();
-  }, []);
 
   // Open chat = mark as read, no more numbers
   function openChat(f: (typeof initialFriends)[0]) {
@@ -43,32 +34,8 @@ export default function NotificationsScreen() {
           <Text style={styles.title}>Inbox</Text>
         </View>
 
-        {/* Fami — keep yours */}
-        <View>
-          <Pressable style={styles.famiCard} onPress={() => router.push("/fami")}>
-            <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
-            <LinearGradient colors={["rgba(255,255,255,0.18)", "rgba(255,255,255,0.05)", "rgba(0,0,0,0.55)"]} locations={[0, 0.35, 1]} style={StyleSheet.absoluteFill} />
-            <View style={styles.topReflection} pointerEvents="none" />
-            <View style={styles.famiIcon}>{famiImage ? <Image source={{ uri: famiImage }} style={styles.famiIconImage} /> : <MaterialCommunityIcons name="sparkles" size={23} color="#FFFFFF" />}</View>
-            <View style={styles.famiInfo}><Text style={styles.famiTitle}>Fami</Text><Text style={styles.famiText}>Need help with LOOPA? Talk to Fami.</Text></View>
-            <Text style={styles.arrow}>›</Text>
-          </Pressable>
-        </View>
-
-        {/* Community — keep yours */}
-        <View>
-          <Pressable style={styles.communityCard} onPress={() => router.push("/community")}>
-            <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
-            <LinearGradient colors={["rgba(255,255,255,0.16)", "rgba(255,255,255,0.04)", "rgba(0,0,0,0.55)"]} locations={[0, 0.35, 1]} style={StyleSheet.absoluteFill} />
-            <View style={styles.topReflection} pointerEvents="none" />
-            <View style={styles.communityIcon}><MaterialCommunityIcons name="account-group-outline" size={24} color="#FFFFFF" /></View>
-            <View style={styles.communityInfo}><Text style={styles.communityTitle}>Community</Text><Text style={styles.communityText}>Chat with fans and join the LOOPA community.</Text></View>
-            <Text style={styles.arrow}>›</Text>
-          </Pressable>
-        </View>
-
-        {/* Friends — each opens its own chat, opens = read */}
-        <Text style={styles.friendsTitle}>Friends — Heylo Chats</Text>
+        {/* Inbox — was Friends — Heylo Chats */}
+        <Text style={styles.friendsTitle}>Inbox</Text>
         {friends.map((f) => (
           <Pressable key={f.id} style={styles.friendCard} onPress={() => openChat(f)}>
             <View style={styles.friendAvatar}><Text style={styles.friendAvatarText}>{f.avatar}</Text></View>
@@ -97,21 +64,6 @@ const styles = StyleSheet.create({
   content: { flex: 1, paddingHorizontal: 20, paddingTop: 24 },
   smallLabel: { color: "#AAAAAA", fontSize: 12, fontWeight: "800", letterSpacing: 2 },
   title: { color: "#FFFFFF", fontSize: 32, fontWeight: "800", marginTop: 6 },
-  famiCard: { marginTop: 24, minHeight: 76, borderRadius: 20, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", backgroundColor: "rgba(0,0,0,0.35)" },
-  topReflection: { position: "absolute", top: 0, left: 28, right: 28, height: 1, backgroundColor: "rgba(255,255,255,0.70)" },
-  famiIcon: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.12)", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", overflow: "hidden" },
-  famiIconText: { fontSize: 23 },
-  famiIconImage: { width: 48, height: 48, borderRadius: 24 },
-  famiInfo: { flex: 1, marginLeft: 12 },
-  famiTitle: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
-  famiText: { color: "#AAAAAA", fontSize: 13, marginTop: 3 },
-  arrow: { color: "#FFFFFF", fontSize: 30, fontWeight: "300", marginLeft: 8 },
-  communityCard: { marginTop: 12, minHeight: 76, borderRadius: 20, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", backgroundColor: "rgba(0,0,0,0.35)" },
-  communityIcon: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.12)", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)" },
-  communityIconText: { color: "#FFFFFF", fontSize: 22, fontWeight: "900" },
-  communityInfo: { flex: 1, marginLeft: 12 },
-  communityTitle: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
-  communityText: { color: "#AAAAAA", fontSize: 13, marginTop: 3, lineHeight: 18 },
   friendsTitle: { color: "#fff", fontSize: 18, fontWeight: "800", marginTop: 24, marginBottom: 12 },
   friendCard: { flexDirection: "row", alignItems: "center", padding: 12, marginBottom: 8, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: "rgba(255,255,255,0.15)" },
   friendAvatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: "rgba(255,255,255,0.12)", borderWidth: 1, borderColor: "rgba(255,255,255,0.3)", alignItems: "center", justifyContent: "center" },
