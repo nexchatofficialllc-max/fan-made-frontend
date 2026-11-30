@@ -4,7 +4,25 @@ import React, { useEffect, useState } from "react";
 import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { LANGUAGES, useLanguage } from "../lib/language";
+import { useLanguage } from "../lib/language";
+
+const LANGUAGES = [
+  { code: "en", label: "English" },
+  { code: "fr", label: "Français" },
+  { code: "es", label: "Español" },
+  { code: "de", label: "Deutsch" },
+  { code: "it", label: "Italiano" },
+  { code: "pt", label: "Português" },
+  { code: "zh", label: "中文" },
+  { code: "hi", label: "हिन्दी" },
+  { code: "ar", label: "العربية" },
+  { code: "ru", label: "Русский" },
+  { code: "ja", label: "日本語" },
+  { code: "ko", label: "한국어" },
+  { code: "tr", label: "Türkçe" },
+  { code: "id", label: "Bahasa Indonesia" },
+  { code: "nl", label: "Nederlands" },
+] as const;
 
 type Profile = { name: string; uid: string; avatarUri: string };
 
@@ -83,14 +101,12 @@ export default function SettingsScreen() {
           <MaterialCommunityIcons name="check-decagram" size={22} color="#FFFFFF" />
         </Pressable>
 
-        {/* Account - wired */}
         <Pressable style={styles.row} onPress={() => router.push("/account")}>
           <View style={styles.rowIcon}><MaterialCommunityIcons name="account-outline" size={20} color="#000000" /></View>
           <Text style={styles.rowText}>{t("account")}</Text>
           <Text style={styles.chevron}>›</Text>
         </Pressable>
 
-        {/* Language - WIRED, really changes text */}
         <Pressable style={styles.row} onPress={() => setShowLang(true)}>
           <View style={styles.rowIcon}><MaterialCommunityIcons name="translate" size={20} color="#000000" /></View>
           <Text style={styles.rowText}>{t("language")}</Text>
@@ -98,14 +114,12 @@ export default function SettingsScreen() {
           <Text style={styles.chevron}>›</Text>
         </Pressable>
 
-        {/* Security & Privacy - wired */}
         <Pressable style={styles.row} onPress={() => router.push("/privacy")}>
           <View style={styles.rowIcon}><MaterialCommunityIcons name="shield-check-outline" size={20} color="#000000" /></View>
           <Text style={styles.rowText}>{t("security")}</Text>
           <Text style={styles.chevron}>›</Text>
         </Pressable>
 
-        {/* Notification - wired toggle */}
         <Pressable style={styles.row} onPress={toggleNotif}>
           <View style={styles.rowIcon}><MaterialCommunityIcons name="bell-outline" size={20} color="#000000" /></View>
           <Text style={styles.rowText}>{t("notification")}</Text>
@@ -113,21 +127,18 @@ export default function SettingsScreen() {
           <View style={[styles.toggle, notifOn && styles.toggleOn]}><View style={[styles.toggleDot, notifOn && styles.toggleDotOn]} /></View>
         </Pressable>
 
-        {/* Help - wired */}
         <Pressable style={styles.row} onPress={() => router.push("/help")}>
           <View style={styles.rowIcon}><MaterialCommunityIcons name="help-circle-outline" size={20} color="#000000" /></View>
           <Text style={styles.rowText}>{t("help")}</Text>
           <Text style={styles.chevron}>›</Text>
         </Pressable>
 
-        {/* Log out - wired */}
         <Pressable style={styles.row} onPress={onLogout}>
           <View style={styles.rowIcon}><MaterialCommunityIcons name="logout" size={20} color="#000000" /></View>
           <Text style={styles.rowText}>{t("logout")}</Text>
           <Text style={styles.chevron}>›</Text>
         </Pressable>
 
-        {/* Delete - wired */}
         <Pressable style={styles.deleteRow} onPress={onDelete}>
           <View style={styles.rowIcon}><MaterialCommunityIcons name="delete-outline" size={20} color="#000000" /></View>
           <Text style={styles.rowText}>{t("delete")}</Text>
@@ -135,7 +146,6 @@ export default function SettingsScreen() {
         </Pressable>
       </ScrollView>
 
-      {/* Language Picker - real picker */}
       <Modal visible={showLang} transparent animationType="slide">
         <View style={styles.modalBg}>
           <View style={styles.modalCard}>
