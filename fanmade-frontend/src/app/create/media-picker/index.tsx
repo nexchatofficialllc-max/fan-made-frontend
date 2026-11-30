@@ -1,159 +1,133 @@
 import React, { useEffect, useState } from "react";
-import {
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter, useLocalSearchParams } from "expo-router";
-import { safeBack } from "../../../lib/safe-back";
-import * as MediaLibrary from "expo-media-library";
+import { Alert, FlatList, Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import * as MediaLibrary from "expo-media-library/legacy";
+import { useLanguage } from "../../../lib/language";
 
-type MediaType = "Images" | "Videos";
-
-export default function MediaPickerScreen() {
+export default function MediaPicker() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ type?: string }>();
-  const [activeType, setActiveType] = useState<MediaType>(params.type === "Videos" ? "Videos" : "Images");
-  const [selectedMedia, setSelectedMedia] = useState<string[]>([]);
-  const [mediaItems, setMediaItems] = useState<MediaLibrary.Asset[]>([]);
-  const [hasPermission, setHasPermission] = useState<boolean | null>(null);
-  const [toast, setToast] = useState("");
+  const { t } = useLanguage();
 
-  async function loadLoopaGallery(type: MediaType) {
-    const { status } = await MediaLibrary.requestPermissionsAsync();
-    setHasPermission(status === "granted");
-    if (status !== "granted") return;
-    const result = await MediaLibrary.getAssetsAsync({
-      mediaType: type === "Images" ? "photo" : "video",
-      first: 60,
-      sortBy: ["creationTime"],
-    });
-    setMediaItems(result.assets);
-  }
+  const [assets, setAssets] = useState<MediaLibrary.Asset[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const type = params.type === "Photos" ? "Photos" : "Videos";
 
   useEffect(() => {
-    loadLoopaGallery(activeType);
-  }, [activeType]);
+    loadLoopaGallery();
+  }, []);
 
-  function onDone() {
-    if (selectedMedia.length === 0) {
-      setToast("Pick at least 1");
-      setTimeout(() => setToast(""), 5000);
+  async function loadLoopaGallery() {
+    setLoading(true);
+    try {
+      const perm = await MediaLibrary.requestPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert(t("error"), "Loopa needs gallery permission.");
+        setLoading(false);
+        return;
+      }
+      const res = await MediaLibrary.getAssetsAsync({
+        mediaType: type === "Photos" ? ["photo"] : ["video"],
+        first: 100,
+        sortBy: ["creationTime"],
+      });
+      setAssets(res.assets);
+    } catch (e: any) {
+      Alert.alert(t("error"), e.message);
+    }
+    setLoading(false);
+  }
+
+  function toggleSelect(uri: string) {
+    setSelected((prev) => {
+      if (prev.includes(uri)) return prev.filter((u) => u !== uri);
+      if (type === "Videos") return [uri];
+      if (prev.length >= 10) return prev;
+      return [...prev, uri];
+    });
+  }
+
+  function onConfirm() {
+    if (selected.length === 0) {
+      Alert.alert(t("selectVideoFirst"), t("pickVideoMsg"));
       return;
     }
-    // FIXED - Done goes to Home, not to Create
-    if (activeType === "Videos") {
-      router.replace({ pathname: "/(tabs)", params: { videoUri: selectedMedia[0] } });
+    if (type === "Videos") {
+      router.push({ pathname: "/create/composer", params: { videoUri: selected[0] } });
     } else {
-      router.replace({ pathname: "/(tabs)", params: { media: JSON.stringify(selectedMedia) } });
+      router.push({ pathname: "/create/post", params: { media: JSON.stringify(selected) } });
     }
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]} edges={["top", "bottom"]}>
       <View style={styles.header}>
-        <Pressable
-          onPress={() => safeBack(router, "/(tabs)")}
-          style={styles.headerButton}
-        >
-          <Text style={styles.back}>‹</Text>
-        </Pressable>
-
-        <Text style={styles.title}>Choose Media</Text>
-
-        <Pressable onPress={onDone} style={styles.doneButton}>
-          <Text style={styles.doneText}>Done</Text>
-        </Pressable>
-      </View>
-
-      <View style={styles.selectionBar}>
-        <Text style={styles.selectionText}>
-          {selectedMedia.length} selected
-        </Text>
+        <TouchableOpacity onPress={() => router.push("/(tabs)")}>
+          <Text style={styles.back}>{t("back")}</Text>
+        </TouchableOpacity>
+        <Text style={styles.title}>Loopa Gallery • {type}</Text>
+        <TouchableOpacity onPress={onConfirm}>
+          <Text style={styles.next}>{t("continue")}</Text>
+        </TouchableOpacity>
       </View>
 
       <View style={styles.tabs}>
-        {(["Images", "Videos"] as MediaType[]).map((type) => {
-          const active = activeType === type;
-          return (
-            <Pressable
-              key={type}
-              onPress={() => setActiveType(type)}
-              style={[styles.tab, active && styles.activeTab]}
-            >
-              <Text style={[styles.tabText, active && styles.activeTabText]}>
-                {type}
-              </Text>
-            </Pressable>
-          );
-        })}
+        <TouchableOpacity style={[styles.tab, type === "Videos" && styles.tabActive]} onPress={() => router.push({ pathname: "/create/media-picker", params: { type: "Videos" } })}>
+          <MaterialCommunityIcons name="play" size={16} color={type === "Videos" ? "#000000" : "#FFFFFF"} />
+          <Text style={[styles.tabText, type === "Videos" && styles.tabTextActive]}>Videos</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={[styles.tab, type === "Photos" && styles.tabActive]} onPress={() => router.push({ pathname: "/create/media-picker", params: { type: "Photos" } })}>
+          <MaterialCommunityIcons name="image" size={16} color={type === "Photos" ? "#000000" : "#FFFFFF"} />
+          <Text style={[styles.tabText, type === "Photos" && styles.tabTextActive]}>Photos</Text>
+        </TouchableOpacity>
       </View>
 
-      {hasPermission === false ? (
-        <View style={styles.emptyState}>
-          <Text style={styles.heading}>No access</Text>
-          <Text style={styles.subtitle}>Loopa needs access to show your Loopa Gallery.</Text>
-          <Pressable style={styles.refreshBtn} onPress={() => loadLoopaGallery(activeType)}>
-            <Text style={styles.refreshBtnText}>Allow</Text>
-          </Pressable>
+      {loading ? (
+        <View style={styles.center}><Text style={styles.centerText}>Loading...</Text></View>
+      ) : assets.length === 0 ? (
+        <View style={styles.center}>
+          <MaterialCommunityIcons name="sparkle" size={28} color="#888888" />
+          <Text style={styles.centerText}>{t("noVideo")}</Text>
         </View>
-      ) : mediaItems.length > 0 ? (
-        <ScrollView
-          contentContainerStyle={styles.grid}
-          showsVerticalScrollIndicator={false}
-        >
-          {mediaItems.map((item) => {
-            const selected = selectedMedia.includes(item.uri);
-            return (
-              <Pressable
-                key={item.id}
-                onPress={() => {
-                  setSelectedMedia((current) =>
-                    selected
-                      ? current.filter((uri) => uri !== item.uri)
-                      : [...current, item.uri]
-                  );
-                }}
-                style={[styles.mediaCard, selected && styles.mediaCardSelected]}
-              >
-                {activeType === "Images" ? (
-                  <Image source={{ uri: item.uri }} style={styles.mediaImage} />
-                ) : (
-                  <View style={styles.videoCard}>
-                    <MaterialCommunityIcons name="play" size={28} color="#FFFFFF" />
-                    <Text style={styles.videoDur}>{Math.round(item.duration)}s</Text>
-                    <Text style={styles.videoName} numberOfLines={1}>{item.filename}</Text>
-                  </View>
-                )}
-                {selected && (
-                  <View style={styles.selectedBadge}>
-                    <Text style={styles.selectedBadgeText}>✓</Text>
-                  </View>
-                )}
-              </Pressable>
-            );
-          })}
-        </ScrollView>
       ) : (
-        <View style={styles.emptyState}>
-          <Text style={styles.heading}>{activeType}</Text>
-          <Text style={styles.subtitle}>
-            {activeType === "Images" ? "No images in Loopa Gallery yet." : "No videos in Loopa Gallery yet."}
-          </Text>
-          <Pressable style={styles.refreshBtn} onPress={() => loadLoopaGallery(activeType)}>
-            <Text style={styles.refreshBtnText}>Refresh Gallery</Text>
-          </Pressable>
-        </View>
+        <FlatList
+          data={assets}
+          numColumns={3}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.grid}
+          renderItem={({ item }) => {
+            const isSel = selected.includes(item.uri);
+            const idx = selected.indexOf(item.uri);
+            return (
+              <TouchableOpacity style={styles.cell} onPress={() => toggleSelect(item.uri)} activeOpacity={0.8}>
+                <Image source={{ uri: item.uri }} style={styles.thumb} />
+                {isSel && (
+                  <View style={styles.check}>
+                    <Text style={styles.checkText}>{type === "Videos" ? "✓" : idx + 1}</Text>
+                  </View>
+                )}
+                {item.mediaType === "video" && (
+                  <View style={styles.videoBadge}>
+                    <MaterialCommunityIcons name="play" size={12} color="#FFFFFF" />
+                    <Text style={styles.videoTime}>{Math.round(item.duration)}s</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            );
+          }}
+        />
       )}
 
-      {toast !== "" && (
-        <View style={styles.toast}>
-          <Text style={styles.toastText}>{toast}</Text>
+      {selected.length > 0 && (
+        <View style={styles.bottom}>
+          <TouchableOpacity style={styles.confirmBtn} onPress={onConfirm}>
+            <Text style={styles.confirmText}>{t("continue")} • {selected.length}</Text>
+          </TouchableOpacity>
         </View>
       )}
     </SafeAreaView>
@@ -161,180 +135,26 @@ export default function MediaPickerScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#000000",
-  },
-  header: {
-    height: 64,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.08)",
-  },
-  headerButton: {
-    width: 44,
-    height: 44,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  back: {
-    color: "#FFFFFF",
-    fontSize: 38,
-  },
-  title: {
-    color: "#FFFFFF",
-    fontSize: 17,
-    fontWeight: "800",
-  },
-  doneButton: {
-    minWidth: 58,
-    alignItems: "center",
-  },
-  doneText: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "800",
-  },
-  selectionBar: {
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 2,
-  },
-  selectionText: {
-    color: "#AAAAAA",
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  tabs: {
-    flexDirection: "row",
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    gap: 8,
-  },
-  tab: {
-    flex: 1,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.08)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.20)",
-  },
-  activeTab: {
-    backgroundColor: "#FFFFFF",
-  },
-  tabText: {
-    color: "#AAAAAA",
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  activeTabText: {
-    color: "#000000",
-  },
-  grid: {
-    padding: 2,
-    flexDirection: "row",
-    flexWrap: "wrap",
-  },
-  mediaCard: {
-    width: "33.333%",
-    aspectRatio: 1,
-    padding: 2,
-    position: "relative",
-  },
-  mediaCardSelected: {
-    opacity: 0.65,
-  },
-  mediaImage: {
-    width: "100%",
-    height: "100%",
-    borderRadius: 3,
-  },
-  videoCard: {
-    width: "100%",
-    height: "100%",
-    borderRadius: 3,
-    backgroundColor: "rgba(255,255,255,0.08)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.20)",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 4,
-  },
-  videoDur: {
-    color: "#AAAAAA",
-    fontSize: 10,
-    marginTop: 4,
-  },
-  videoName: {
-    color: "#FFFFFF",
-    fontSize: 9,
-    fontWeight: "700",
-    textAlign: "center",
-    marginTop: 2,
-  },
-  selectedBadge: {
-    position: "absolute",
-    top: 8,
-    right: 8,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: "#FFFFFF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  selectedBadgeText: {
-    color: "#000000",
-    fontSize: 15,
-    fontWeight: "900",
-  },
-  emptyState: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 30,
-  },
-  heading: {
-    color: "#FFFFFF",
-    fontSize: 22,
-    fontWeight: "800",
-  },
-  subtitle: {
-    color: "#AAAAAA",
-    fontSize: 13,
-    marginTop: 8,
-    textAlign: "center",
-  },
-  refreshBtn: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 999,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    marginTop: 16,
-  },
-  refreshBtnText: {
-    color: "#000000",
-    fontSize: 13,
-    fontWeight: "800",
-  },
-  toast: {
-    position: "absolute",
-    bottom: 30,
-    left: 20,
-    right: 20,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 999,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  toastText: {
-    color: "#000000",
-    fontSize: 14,
-    fontWeight: "800",
-  },
+  container: { flex: 1, backgroundColor: "#000000" },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 18, paddingTop: 10, paddingBottom: 12 },
+  back: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
+  title: { color: "#FFFFFF", fontSize: 17, fontWeight: "900" },
+  next: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
+  tabs: { flexDirection: "row", gap: 8, paddingHorizontal: 18, marginBottom: 12 },
+  tab: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
+  tabActive: { backgroundColor: "#FFFFFF", borderColor: "#FFFFFF" },
+  tabText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
+  tabTextActive: { color: "#000000" },
+  grid: { paddingHorizontal: 6, paddingBottom: 100 },
+  cell: { flex: 1 / 3, aspectRatio: 1, padding: 2, position: "relative" },
+  thumb: { width: "100%", height: "100%", borderRadius: 10, backgroundColor: "rgba(255,255,255,0.08)" },
+  check: { position: "absolute", top: 6, right: 6, width: 24, height: 24, borderRadius: 999, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
+  checkText: { color: "#000000", fontSize: 12, fontWeight: "900" },
+  videoBadge: { position: "absolute", bottom: 6, left: 6, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 6, paddingVertical: 3, borderRadius: 999 },
+  videoTime: { color: "#FFFFFF", fontSize: 10, fontWeight: "700" },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8 },
+  centerText: { color: "#AAAAAA", fontSize: 14, fontWeight: "700" },
+  bottom: { position: "absolute", bottom: 0, left: 0, right: 0, padding: 18, paddingBottom: 28, backgroundColor: "#000000", borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.08)" },
+  confirmBtn: { backgroundColor: "#FFFFFF", borderRadius: 999, paddingVertical: 15, alignItems: "center" },
+  confirmText: { color: "#000000", fontSize: 15, fontWeight: "900" },
 });
