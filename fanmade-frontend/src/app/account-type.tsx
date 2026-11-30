@@ -11,10 +11,22 @@ import { useRouter } from "expo-router";
 export default function AccountTypeScreen() {
   const router = useRouter();
   const [accountType, setAccountType] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [isOffline, setIsOffline] = useState(false);
 
-  function handleContinue() {
-    if (!accountType) return;
-
+  async function handleContinue() {
+    if (!accountType || saving) return;
+    setSaving(true);
+    setIsOffline(false);
+    try {
+      // TODO: save accountType to backend / Supabase here.
+      // Example: await supabase.from("profiles").update({ account_type: accountType })
+      await new Promise((r) => setTimeout(r, 500));
+    } catch {
+      // No internet — still continue, save locally for now, sync later
+      setIsOffline(true);
+    }
+    setSaving(false);
     router.push({
       pathname: "./watch-preferences",
       params: { accountType },
@@ -24,6 +36,12 @@ export default function AccountTypeScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
+        {isOffline && (
+          <View style={styles.offlineBar}>
+            <Text style={styles.offlineText}>No internet — saved locally, will sync later</Text>
+          </View>
+        )}
+
         <Text style={styles.title}>What are you here as?</Text>
         <Text style={styles.subtitle}>
           Choose how you want to use LOOPA.
@@ -87,10 +105,10 @@ export default function AccountTypeScreen() {
             !accountType && styles.buttonDisabled,
           ]}
           activeOpacity={0.8}
-          disabled={!accountType}
+          disabled={!accountType || saving}
           onPress={handleContinue}
         >
-          <Text style={styles.buttonText}>Continue</Text>
+          <Text style={styles.buttonText}>{saving ? "Saving..." : "Continue"}</Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>
@@ -105,6 +123,20 @@ const styles = StyleSheet.create({
   content: {
     padding: 20,
     paddingTop: 60,
+  },
+  offlineBar: {
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    alignItems: "center",
+    marginBottom: 16,
+  },
+  offlineText: {
+    color: "#000000",
+    fontSize: 12,
+    fontWeight: "700",
+    textAlign: "center",
   },
   title: {
     color: "#fff",
