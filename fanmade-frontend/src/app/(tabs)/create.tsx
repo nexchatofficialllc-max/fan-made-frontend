@@ -3,7 +3,7 @@ import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View 
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { Video } from "expo-av";
+import { useVideoPlayer, VideoView } from "expo-video";
 import { uploadVideoToServer } from "../../lib/upload";
 import { useLanguage } from "../../lib/language";
 
@@ -28,6 +28,7 @@ export default function CreateTab() {
   const { t } = useLanguage();
 
   const [videoUri, setVideoUri] = useState<string | null>(null);
+  const previewPlayer = useVideoPlayer(videoUri ?? "", (p) => { p.loop = true; p.muted = true; });
   const [filter, setFilter] = useState("Normal");
   const [music, setMusic] = useState("No music");
   const [overlayText, setOverlayText] = useState("");
@@ -43,6 +44,11 @@ export default function CreateTab() {
       try { const arr = JSON.parse(params.media); if (Array.isArray(arr) && arr[0]) setVideoUri(arr[0]); } catch {}
     }
   }, [params.videoUri, params.media]);
+
+  useEffect(() => {
+    if (videoUri) { try { previewPlayer.play(); } catch {} }
+    else { try { previewPlayer.pause(); } catch {} }
+  }, [videoUri, previewPlayer]);
 
   function nextFilter() { const i = FILTERS.indexOf(filter); setFilter(FILTERS[(i + 1) % FILTERS.length]); }
   function nextMusic() { const i = MUSICS.indexOf(music); setMusic(MUSICS[(i + 1) % MUSICS.length]); }
@@ -118,7 +124,7 @@ export default function CreateTab() {
           <View style={styles.rightCol}>
             {videoUri ? (
               <View style={styles.previewBox}>
-                <Video source={{ uri: videoUri }} style={styles.previewVideo} shouldPlay isLooping resizeMode="cover" />
+                <VideoView player={previewPlayer} style={styles.previewVideo} contentFit="cover" nativeControls={false} />
                 <View style={[styles.filterOverlay, { backgroundColor: filterOverlayColor() }]} pointerEvents="none" />
                 {overlayText !== "" && <Text style={styles.overlayText}>{overlayText}</Text>}
               </View>
