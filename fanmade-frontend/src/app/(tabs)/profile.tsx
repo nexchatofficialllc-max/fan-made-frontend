@@ -1,252 +1,296 @@
-import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import * as ImagePicker from "expo-image-picker";
 import React, { useEffect, useState } from "react";
-import { Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { useLanguage } from "../../lib/language";
+import { Alert, FlatList, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { BlurView } from "expo-blur";
+import * as ImagePicker from "expo-image-picker";
+import { useLanguage } from "../../../lib/language";
 
-function tr(t: (k: string) => string, key: string, fallback: string) {
-  const v = t(key);
-  return v === key ? fallback : v;
-}
+const API_URL = "https://fan-made-backend.nexchatofficialllc.workers.dev";
+const USER_ID = "current-user-id";
 
-type RealVideo = { id: string; title: string; uri: string };
+type VideoItem = { id: string; uri: string; thumbnail?: string; likes?: number; title?: string };
+type Viewer = { id: string; name: string; avatar?: string; time?: string };
 
-const TABS = [
-  { value: "Creator", key: "creator", fallback: "Creator" },
-  { value: "Like", key: "like", fallback: "Like" },
-  { value: "Fan", key: "fan", fallback: "Fan" },
+const FAMI_BIOS = [
+  "Creating moments that feel like Loopa. Follow for more.",
+  "Video lover. Reposting what I love. Creating what I feel.",
+  "New here, making my own lane. Watch, like, follow.",
 ];
 
 export default function Profile() {
-  const { t } = useLanguage();
   const router = useRouter();
-  const [tab, setTab] = useState("Creator");
-  const [iconTab, setIconTab] = useState("video");
-  const [loading, setLoading] = useState(true);
+  const insets = useSafeAreaInsets();
+  const { t } = useLanguage();
 
-  const [profileName, setProfileName] = useState("");
-  const [profileUid, setProfileUid] = useState("");
+  const [banner, setBanner] = useState<string | null>(null);
+  const [avatar, setAvatar] = useState<string | null>(null);
+  const [name, setName] = useState("Your Name");
+  const [uid, setUid] = useState("—");
   const [bio, setBio] = useState("");
   const [bioIndex, setBioIndex] = useState(0);
-  const [myVideos, setMyVideos] = useState<RealVideo[]>([]);
-  const [likedVideos, setLikedVideos] = useState<RealVideo[]>([]);
-  const [repostedVideos, setRepostedVideos] = useState<RealVideo[]>([]);
 
-  const [bannerUri, setBannerUri] = useState<string | null>(null);
-  const [avatarUri, setAvatarUri] = useState<string | null>(null);
+  // Numbers only — NOT selectable
+  const [creatorCount, setCreatorCount] = useState(0);
+  const [likeCount, setLikeCount] = useState(0);
+  const [fanCount, setFanCount] = useState(0);
 
-  useEffect(() => {
-    async function loadProfile() {
-      setLoading(true);
-      try {
-        setProfileName("");
-        setProfileUid("");
-        setBio("");
-        setMyVideos([]);
-        setLikedVideos([]);
-        setRepostedVideos([]);
-      } catch {
-        setMyVideos([]);
+  // Real tabs
+  const [tab, setTab] = useState<"videos" | "reposts" | "liked">("videos");
+  const [videos, setVideos] = useState<VideoItem[]>([]);
+  const [reposts, setReposts] = useState<VideoItem[]>([]);
+  const [liked, setLiked] = useState<VideoItem[]>([]);
+  const [viewers, setViewers] = useState<Viewer[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => { loadRealProfile(); }, []);
+
+  async function loadRealProfile() {
+    setLoading(true);
+    try {
+      const [vRes, rRes, lRes, viewRes, profRes] = await Promise.allSettled([
+        fetch(`${API_URL}/videos?userId=${USER_ID}`),
+        fetch(`${API_URL}/reposts?userId=${USER_ID}`),
+        fetch(`${API_URL}/likes?userId=${USER_ID}`),
+        fetch(`${API_URL}/profile-views?userId=${USER_ID}`),
+        fetch(`${API_URL}/profile?userId=${USER_ID}`),
+      ]);
+      if (vRes.status === "fulfilled" && vRes.value.ok) {
+        const d: any = await vRes.value.json();
+        const list = Array.isArray(d) ? d : d.videos ?? [];
+        setVideos(list);
+        setCreatorCount(list.length);
       }
-      setLoading(false);
-    }
-    loadProfile();
-  }, []);
-
-  // Fami auto-generate Bio — FREE, tap to generate, tap again for next one
-  function generateBio() {
-    const name = profileName.trim() || "Loopa";
-    const creatorTemplates = [
-      `${name} | Creator on Loopa • Anime, edits & moments`,
-      `Hi, I'm ${name} • Creating on Loopa • Follow for more`,
-      `${name} • Loopa Creator • Daily videos, anime & vibes`,
-    ];
-    const fanTemplates = [
-      `${name} | Fan on Loopa • Watching & supporting creators`,
-      `Hi, I'm ${name} • Fan on Loopa • Here for anime & good vibes`,
-      `${name} • Loopa Fan • Anime, edits & community`,
-    ];
-    const list = tab === "Fan" ? fanTemplates : creatorTemplates;
-    const next = list[bioIndex % list.length];
-    setBio(next);
-    setBioIndex((p) => p + 1);
-    // TODO: save bio to backend here
+      if (rRes.status === "fulfilled" && rRes.value.ok) {
+        const d: any = await rRes.value.json();
+        setReposts(Array.isArray(d) ? d : d.reposts ?? []);
+      }
+      if (lRes.status === "fulfilled" && lRes.value.ok) {
+        const d: any = await lRes.value.json();
+        const list = Array.isArray(d) ? d : d.likes ?? [];
+        setLiked(list);
+        setLikeCount(list.reduce((s: number, v: any) => s + (v.likes ?? 1), 0));
+      }
+      if (viewRes.status === "fulfilled" && viewRes.value.ok) {
+        const d: any = await viewRes.value.json();
+        const list = Array.isArray(d) ? d : d.viewers ?? [];
+        setViewers(list);
+        setFanCount(list.length);
+      }
+      if (profRes.status === "fulfilled" && profRes.value.ok) {
+        const d: any = await profRes.value.json();
+        if (d.name) setName(d.name);
+        if (d.uid) setUid(d.uid);
+        if (d.bio) setBio(d.bio);
+        if (d.banner) setBanner(d.banner);
+        if (d.avatar) setAvatar(d.avatar);
+        if (typeof d.fans === "number") setFanCount(d.fans);
+        if (typeof d.totalLikes === "number") setLikeCount(d.totalLikes);
+      }
+    } catch {}
+    setLoading(false);
   }
 
   async function pickBanner() {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      aspect: [16, 9],
-      quality: 0.8,
-    });
-    if (!result.canceled) {
-      setBannerUri(result.assets[0].uri);
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) return;
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+    if (!res.canceled && res.assets[0]) {
+      const uri = res.assets[0].uri;
+      setBanner(uri);
+      await fetch(`${API_URL}/profile/banner`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: USER_ID, banner: uri }) }).catch(() => {});
     }
   }
 
   async function pickAvatar() {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.8,
-    });
-    if (!result.canceled) {
-      setAvatarUri(result.assets[0].uri);
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) return;
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+    if (!res.canceled && res.assets[0]) {
+      const uri = res.assets[0].uri;
+      setAvatar(uri);
+      await fetch(`${API_URL}/profile/avatar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: USER_ID, avatar: uri }) }).catch(() => {});
     }
   }
 
-  function getList() {
-    if (tab === "Like") return likedVideos;
-    if (iconTab === "liked") return likedVideos;
-    if (iconTab === "repost") return repostedVideos;
-    if (iconTab === "views") return [];
-    return myVideos;
+  function generateWithFami() {
+    const next = FAMI_BIOS[bioIndex % FAMI_BIOS.length];
+    setBio(next);
+    setBioIndex((i) => i + 1);
   }
 
-  const list = getList();
+  async function saveBio(text: string) {
+    setBio(text);
+    await fetch(`${API_URL}/profile/bio`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: USER_ID, bio: text }) }).catch(() => {});
+  }
 
-  if (loading) {
+  const currentList = tab === "videos" ? videos : tab === "reposts" ? reposts : liked;
+
+  function renderVideo({ item }: { item: VideoItem }) {
     return (
-      <View style={styles.loadingWrap}>
-        <Text style={styles.loadingL}>L</Text>
-      </View>
+      <TouchableOpacity style={styles.videoCell} onPress={() => router.push({ pathname: "/(tabs)", params: { videoId: item.id } })}>
+        {item.thumbnail || item.uri ? (
+          <Image source={{ uri: item.thumbnail ?? item.uri }} style={styles.videoThumb} />
+        ) : (
+          <View style={[styles.videoThumb, styles.videoThumbEmpty]}><MaterialCommunityIcons name="play" size={24} color="#FFFFFF" /></View>
+        )}
+        <View style={styles.videoLikes}>
+          <MaterialCommunityIcons name="heart" size={12} color="#FFFFFF" />
+          <Text style={styles.videoLikesText}>{item.likes ?? 0}</Text>
+        </View>
+      </TouchableOpacity>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <Pressable style={styles.banner} onPress={pickBanner}>
-        {bannerUri ? (
-          <Image source={{ uri: bannerUri }} style={styles.bannerImage} />
+    <SafeAreaView style={[styles.container, { paddingTop: insets.top }]} edges={["top"]}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 120 }}>
+        {/* Banner */}
+        <TouchableOpacity onPress={pickBanner} activeOpacity={0.9} style={styles.bannerWrap}>
+          {banner ? <Image source={{ uri: banner }} style={styles.banner} /> : <View style={styles.bannerEmpty} />}
+          <View style={styles.bannerTopRow}>
+            <TouchableOpacity onPress={() => router.push("/(tabs)/profile/edit")} style={styles.iconGlass}><MaterialCommunityIcons name="pencil" size={18} color="#FFFFFF" /></TouchableOpacity>
+            <TouchableOpacity onPress={() => router.push("/(tabs)/profile/edit")} style={styles.iconGlass}><MaterialCommunityIcons name="image-plus" size={18} color="#FFFFFF" /></TouchableOpacity>
+            <TouchableOpacity onPress={() => router.push("/settings")} style={styles.iconGlass}><MaterialCommunityIcons name="cog" size={18} color="#FFFFFF" /></TouchableOpacity>
+          </View>
+          {!banner && <Text style={styles.bannerText}>Tap to upload banner</Text>}
+        </TouchableOpacity>
+
+        {/* Avatar */}
+        <View style={styles.avatarWrap}>
+          <TouchableOpacity onPress={pickAvatar} activeOpacity={0.9} style={styles.avatarBtn}>
+            {avatar ? <Image source={{ uri: avatar }} style={styles.avatar} /> : <View style={styles.avatarEmpty}><MaterialCommunityIcons name="account" size={44} color="#FFFFFF" /></View>}
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => router.push("/settings")} style={styles.gearBtn}><MaterialCommunityIcons name="cog" size={20} color="#AAAAAA" /></TouchableOpacity>
+        </View>
+        <Text style={styles.tapAvatar}>Tap avatar to upload</Text>
+        <Text style={styles.name}>{name}</Text>
+        <Text style={styles.uid}>UID: {uid}</Text>
+
+        {/* Bio */}
+        <Text style={styles.sectionLabel}>Bio</Text>
+        <BlurView intensity={30} tint="dark" style={styles.bioGlass}>
+          <TextInput value={bio} onChangeText={saveBio} placeholder="Tell about yourself..." placeholderTextColor="#AAAAAA" style={styles.bioInput} multiline />
+        </BlurView>
+        <TouchableOpacity onPress={generateWithFami} style={styles.famiBtn}>
+          <Text style={styles.famiBtnText}>? Generate with Fami</Text>
+        </TouchableOpacity>
+        <Text style={styles.famiHint}>Tap again for another bio. You can edit it after.</Text>
+
+        {/* Creator / Like / Fan — NUMBERS ONLY, not selectable */}
+        <View style={styles.statsGlass}>
+          <View style={styles.stat}>
+            <Text style={styles.statNum}>{creatorCount}</Text>
+            <Text style={styles.statLabel}>Creator</Text>
+          </View>
+          <View style={styles.statDivider} />
+          <View style={styles.stat}>
+            <Text style={styles.statNum}>{likeCount}</Text>
+            <Text style={styles.statLabel}>Like</Text>
+          </View>
+          <View style={styles.statDivider} />
+          <View style={styles.stat}>
+            <Text style={styles.statNum}>{fanCount}</Text>
+            <Text style={styles.statLabel}>Fan</Text>
+          </View>
+        </View>
+
+        {/* Viewers — real people who viewed you */}
+        <Text style={styles.sectionLabel}>Viewed your account</Text>
+        {viewers.length === 0 ? (
+          <Text style={styles.emptySmall}>{loading ? "Loading..." : "No views yet"}</Text>
         ) : (
-          <View style={styles.bannerPlaceholder}>
-            <MaterialCommunityIcons name="image-plus-outline" size={26} color="#FFFFFF" />
-            <Text style={styles.bannerHint}>{tr(t, "tapToUploadBanner", "Tap to upload banner")}</Text>
-          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.viewersRow}>
+            {viewers.map((v) => (
+              <TouchableOpacity key={v.id} style={styles.viewer} onPress={() => router.push({ pathname: "/(tabs)/profile", params: { userId: v.id } })}>
+                {v.avatar ? <Image source={{ uri: v.avatar }} style={styles.viewerAvatar} /> : <View style={[styles.viewerAvatar, styles.viewerAvatarEmpty]}><MaterialCommunityIcons name="account" size={20} color="#FFFFFF" /></View>}
+                <Text style={styles.viewerName} numberOfLines={1}>{v.name}</Text>
+                {!!v.time && <Text style={styles.viewerTime}>{v.time}</Text>}
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
         )}
-        <View style={styles.bannerTop}>
-          <Pressable style={styles.topBtn} onPress={pickBanner}>
-            <MaterialCommunityIcons name="pencil-outline" size={20} color="#FFFFFF" />
-          </Pressable>
-          <Pressable style={styles.topBtn} onPress={() => router.push("/settings")}>
-            <MaterialCommunityIcons name="cog-outline" size={20} color="#FFFFFF" />
-          </Pressable>
-        </View>
-      </Pressable>
 
-      <View style={styles.avatarWrap}>
-        <Pressable onPress={pickAvatar}>
-          <View style={styles.avatarRing}>
-            {avatarUri ? (
-              <Image source={{ uri: avatarUri }} style={styles.avatarImage} />
-            ) : (
-              <View style={styles.avatar}>
-                <MaterialCommunityIcons name="account" size={40} color="#FFFFFF" />
-              </View>
-            )}
-          </View>
-        </Pressable>
-        <Text style={styles.avatarHint}>{tr(t, "tapAvatarToUpload", "Tap avatar to upload")}</Text>
-        <Text style={styles.profileName}>{profileName || tr(t, "yourName", "Your Name")}</Text>
-        <Text style={styles.profileUid}>{profileUid ? `UID: ${profileUid}` : `UID: —`}</Text>
-      </View>
-
-      {/* Bio — Fami auto-generate */}
-      <View style={styles.bioWrap}>
-        <Text style={styles.bioLabel}>{tr(t, "bio", "Bio")}</Text>
-        <TextInput
-          value={bio}
-          onChangeText={setBio}
-          placeholder={tr(t, "bioPlaceholder", "Tell about yourself...")}
-          placeholderTextColor="#AAAAAA"
-          style={styles.bioInput}
-          multiline
-        />
-        <Pressable style={styles.famiBtn} onPress={generateBio}>
-          <MaterialCommunityIcons name="sparkles" size={16} color="#000000" />
-          <Text style={styles.famiBtnText}>{tr(t, "generateWithFami", "Generate with Fami")}</Text>
-        </Pressable>
-        <Text style={styles.famiHint}>{tr(t, "famiBioHint", "Tap again for another bio. You can edit it after.")}</Text>
-      </View>
-
-      <View style={styles.tabs}>
-        {TABS.map((tb) => (
-          <Pressable key={tb.value} style={[styles.tab, tab === tb.value && styles.tabActive]} onPress={() => setTab(tb.value)}>
-            <Text style={[styles.tabText, tab === tb.value && styles.tabTextActive]}>{tr(t, tb.key, tb.fallback)}</Text>
-          </Pressable>
-        ))}
-      </View>
-
-      <View style={styles.iconRow}>
-        {[
-          { id: "video", icon: "play-box-multiple-outline" },
-          { id: "liked", icon: "heart-outline" },
-          { id: "repost", icon: "repeat" },
-          { id: "views", icon: "account-group-outline" },
-        ].map((it: any) => (
-          <Pressable key={it.id} style={[styles.iconBtn, iconTab === it.id && styles.iconBtnActive]} onPress={() => setIconTab(it.id)}>
-            <MaterialCommunityIcons name={it.icon} size={22} color={iconTab === it.id ? "#000000" : "#FFFFFF"} />
-          </Pressable>
-        ))}
-      </View>
-
-      {list.length === 0 ? (
-        <View style={styles.emptyWrap}>
-          <Text style={styles.emptyTitle}>{tab === "Like" ? tr(t, "noLikedVideosYet", "No liked videos yet") : tab === "Fan" ? tr(t, "noFansYet", "No fans yet") : tr(t, "noVideosYet", "No videos yet")}</Text>
-          <Text style={styles.emptyText}>{tab === "Creator" ? tr(t, "uploadFirstVideo", "Upload your first video to Loopa.") : ""}</Text>
-        </View>
-      ) : (
-        <View style={styles.grid}>
-          {list.map((v) => (
-            <Pressable key={v.id} style={styles.gridItem} onPress={() => router.push({ pathname: "/watch", params: { uri: v.uri, title: v.title } })}>
-              <MaterialCommunityIcons name="play" size={22} color="#FFFFFF" />
-              <Text style={styles.gridTitle} numberOfLines={1}>{v.title}</Text>
-            </Pressable>
+        {/* Real tabs: Videos / Reposts / Liked */}
+        <View style={styles.realTabs}>
+          {([
+            { key: "videos", label: "Videos", icon: "play-box-multiple" },
+            { key: "reposts", label: "Reposts", icon: "repeat" },
+            { key: "liked", label: "Liked", icon: "heart" },
+          ] as const).map((tb) => (
+            <TouchableOpacity key={tb.key} onPress={() => setTab(tb.key)} style={[styles.realTab, tab === tb.key && styles.realTabActive]}>
+              <MaterialCommunityIcons name={tb.icon as any} size={18} color={tab === tb.key ? "#000000" : "#FFFFFF"} />
+              <Text style={[styles.realTabText, tab === tb.key && styles.realTabTextActive]}>{tb.label}</Text>
+            </TouchableOpacity>
           ))}
         </View>
-      )}
-    </View>
+
+        {/* Videos list */}
+        {currentList.length === 0 ? (
+          <View style={styles.noVideos}>
+            <Text style={styles.noVideosTitle}>No {tab} yet</Text>
+            <Text style={styles.noVideosSub}>{tab === "videos" ? "Upload your first video to Loopa." : tab === "reposts" ? "Videos you repost will show here." : "Videos you like will show here."}</Text>
+            {tab === "videos" && (
+              <TouchableOpacity onPress={() => router.push("/create/media-picker")} style={styles.uploadBtn}><Text style={styles.uploadBtnText}>Upload video</Text></TouchableOpacity>
+            )}
+          </View>
+        ) : (
+          <FlatList data={currentList} numColumns={3} scrollEnabled={false} keyExtractor={(i) => i.id} renderItem={renderVideo} contentContainerStyle={styles.videoGrid} />
+        )}
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000000" },
-  banner: { height: 170, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", overflow: "hidden" },
-  bannerImage: { width: "100%", height: "100%" },
-  bannerPlaceholder: { flex: 1, alignItems: "center", justifyContent: "center", gap: 6 },
-  bannerHint: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
-  bannerTop: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", justifyContent: "space-between", padding: 14, paddingTop: 50 },
-  topBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: "rgba(0,0,0,0.50)", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", alignItems: "center", justifyContent: "center" },
-  avatarWrap: { alignItems: "center", marginTop: -45 },
-  avatarRing: { width: 110, height: 110, borderRadius: 55, backgroundColor: "#000000", borderWidth: 2, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center", overflow: "hidden" },
-  avatar: { width: 96, height: 96, borderRadius: 48, backgroundColor: "rgba(255,255,255,0.10)", alignItems: "center", justifyContent: "center" },
-  avatarImage: { width: 106, height: 106, borderRadius: 53 },
-  avatarHint: { color: "#AAAAAA", fontSize: 11, marginTop: 8 },
-  profileName: { color: "#FFFFFF", fontSize: 18, fontWeight: "900", marginTop: 8, textAlign: "center" },
-  profileUid: { color: "#AAAAAA", fontSize: 12, marginTop: 4, textAlign: "center" },
-  bioWrap: { marginHorizontal: 16, marginTop: 14 },
-  bioLabel: { color: "#FFFFFF", fontSize: 13, fontWeight: "700", marginBottom: 8 },
-  bioInput: { backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, color: "#FFFFFF", fontSize: 14, minHeight: 56 },
-  famiBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#FFFFFF", borderRadius: 999, paddingVertical: 10, marginTop: 10 },
-  famiBtnText: { color: "#000000", fontSize: 13, fontWeight: "800" },
-  famiHint: { color: "#AAAAAA", fontSize: 11, marginTop: 6, textAlign: "center" },
-  tabs: { flexDirection: "row", gap: 8, marginHorizontal: 16, marginTop: 16, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", borderRadius: 999, padding: 4 },
-  tab: { flex: 1, paddingVertical: 9, borderRadius: 999, alignItems: "center" },
-  tabActive: { backgroundColor: "#FFFFFF" },
-  tabText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
-  tabTextActive: { color: "#000000" },
-  iconRow: { flexDirection: "row", gap: 8, marginHorizontal: 16, marginTop: 14 },
-  iconBtn: { flex: 1, height: 42, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", alignItems: "center", justifyContent: "center" },
-  iconBtnActive: { backgroundColor: "#FFFFFF" },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginHorizontal: 16, marginTop: 14 },
-  gridItem: { width: "31%", aspectRatio: 1, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", alignItems: "center", justifyContent: "center", padding: 6 },
-  gridTitle: { color: "#FFFFFF", fontSize: 10, fontWeight: "700", marginTop: 6, textAlign: "center" },
-  emptyWrap: { alignItems: "center", marginTop: 24, paddingHorizontal: 20 },
-  emptyTitle: { color: "#FFFFFF", fontSize: 16, fontWeight: "800", textAlign: "center" },
-  emptyText: { color: "#AAAAAA", fontSize: 12, marginTop: 6, textAlign: "center" },
-  loadingWrap: { flex: 1, backgroundColor: "#000000", alignItems: "center", justifyContent: "center" },
-  loadingL: { color: "#888888", fontSize: 72, fontWeight: "900" },
+  bannerWrap: { height: 140, backgroundColor: "#111111", overflow: "hidden" },
+  banner: { width: "100%", height: "100%" },
+  bannerEmpty: { width: "100%", height: "100%", backgroundColor: "#0A0A0A" },
+  bannerTopRow: { position: "absolute", top: 12, left: 12, right: 12, flexDirection: "row", justifyContent: "space-between" },
+  iconGlass: { width: 38, height: 38, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.10)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", alignItems: "center", justifyContent: "center" },
+  bannerText: { position: "absolute", top: 52, left: 0, right: 0, textAlign: "center", color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
+  avatarWrap: { alignItems: "center", marginTop: -52, position: "relative" },
+  avatarBtn: { width: 108, height: 108, borderRadius: 999, borderWidth: 3, borderColor: "#FFFFFF", overflow: "hidden", backgroundColor: "#1A1A1A" },
+  avatar: { width: "100%", height: "100%" },
+  avatarEmpty: { width: "100%", height: "100%", alignItems: "center", justifyContent: "center" },
+  gearBtn: { position: "absolute", left: 16, top: 40, width: 44, height: 44, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center" },
+  tapAvatar: { textAlign: "center", color: "#AAAAAA", fontSize: 13, marginTop: 8 },
+  name: { textAlign: "center", color: "#FFFFFF", fontSize: 24, fontWeight: "900", marginTop: 8 },
+  uid: { textAlign: "center", color: "#AAAAAA", fontSize: 14, marginTop: 4 },
+  sectionLabel: { color: "#FFFFFF", fontSize: 16, fontWeight: "800", marginTop: 22, marginLeft: 18, marginBottom: 10 },
+  bioGlass: { marginHorizontal: 18, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.07)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", overflow: "hidden" },
+  bioInput: { color: "#FFFFFF", fontSize: 15, padding: 16, minHeight: 56 },
+  famiBtn: { marginHorizontal: 18, marginTop: 10, backgroundColor: "#FFFFFF", borderRadius: 999, paddingVertical: 13, alignItems: "center" },
+  famiBtnText: { color: "#000000", fontSize: 15, fontWeight: "900" },
+  famiHint: { textAlign: "center", color: "#888888", fontSize: 12, marginTop: 8 },
+  statsGlass: { flexDirection: "row", marginHorizontal: 18, marginTop: 18, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.07)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", paddingVertical: 14, overflow: "hidden" },
+  stat: { flex: 1, alignItems: "center" },
+  statNum: { color: "#FFFFFF", fontSize: 18, fontWeight: "900" },
+  statLabel: { color: "#AAAAAA", fontSize: 12, fontWeight: "700", marginTop: 2 },
+  statDivider: { width: 1, backgroundColor: "rgba(255,255,255,0.15)" },
+  emptySmall: { color: "#888888", fontSize: 13, marginLeft: 18 },
+  viewersRow: { paddingLeft: 18, marginTop: 4 },
+  viewer: { width: 64, alignItems: "center", marginRight: 12 },
+  viewerAvatar: { width: 56, height: 56, borderRadius: 999 },
+  viewerAvatarEmpty: { backgroundColor: "rgba(255,255,255,0.10)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", alignItems: "center", justifyContent: "center" },
+  viewerName: { color: "#FFFFFF", fontSize: 11, fontWeight: "700", marginTop: 6, textAlign: "center" },
+  viewerTime: { color: "#888888", fontSize: 10 },
+  realTabs: { flexDirection: "row", gap: 8, marginHorizontal: 18, marginTop: 18 },
+  realTab: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 12, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.07)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)" },
+  realTabActive: { backgroundColor: "#FFFFFF", borderColor: "#FFFFFF" },
+  realTabText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
+  realTabTextActive: { color: "#000000" },
+  noVideos: { alignItems: "center", marginTop: 28, paddingHorizontal: 30 },
+  noVideosTitle: { color: "#FFFFFF", fontSize: 20, fontWeight: "900" },
+  noVideosSub: { color: "#AAAAAA", fontSize: 14, marginTop: 8, textAlign: "center" },
+  uploadBtn: { backgroundColor: "#FFFFFF", borderRadius: 999, paddingHorizontal: 20, paddingVertical: 12, marginTop: 14 },
+  uploadBtnText: { color: "#000000", fontSize: 14, fontWeight: "900" },
+  videoGrid: { paddingHorizontal: 12, paddingTop: 14 },
+  videoCell: { flex: 1 / 3, aspectRatio: 0.75, padding: 3, position: "relative" },
+  videoThumb: { width: "100%", height: "100%", borderRadius: 12, backgroundColor: "rgba(255,255,255,0.08)" },
+  videoThumbEmpty: { alignItems: "center", justifyContent: "center" },
+  videoLikes: { position: "absolute", bottom: 8, left: 8, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 6, paddingVertical: 3, borderRadius: 999 },
+  videoLikesText: { color: "#FFFFFF", fontSize: 11, fontWeight: "700" },
 });
