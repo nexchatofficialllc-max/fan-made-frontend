@@ -77,7 +77,7 @@ export default function CreateTab() {
     <SafeAreaView style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]} edges={["top", "bottom"]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()}><Text style={styles.back}>{t("back")}</Text></TouchableOpacity>
+          <TouchableOpacity onPress={() => router.push("/(tabs)") }><Text style={styles.back}>{t("back")}</Text></TouchableOpacity>
           <Text style={styles.title}>{t("create")}</Text>
           <TouchableOpacity onPress={() => router.push("/(tabs)")}><Text style={styles.next}>{t("cancel")}</Text></TouchableOpacity>
         </View>
