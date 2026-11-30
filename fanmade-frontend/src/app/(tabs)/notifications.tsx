@@ -2,15 +2,21 @@ import React from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import ChatSheet from "../../components/ChatSheet";
+import { useLanguage } from "../../lib/language";
+
+function tr(t: (k: string) => string, key: string, fallback: string) {
+  const v = t(key);
+  return v === key ? fallback : v;
+}
 
 type RealFriend = { id: string; name: string; lastMessage: string; time: string; unread: number; avatar: string };
 
 export default function NotificationsScreen() {
+  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const [loading, setLoading] = React.useState(true);
   const [isOffline, setIsOffline] = React.useState(false);
 
-  // REAL — no fake friends, no fake messages. Comes from backend.
   const [friends, setFriends] = React.useState<RealFriend[]>([]);
   const [openFriend, setOpenFriend] = React.useState<RealFriend | null>(null);
 
@@ -19,7 +25,6 @@ export default function NotificationsScreen() {
       setLoading(true);
       setIsOffline(false);
       try {
-        // TODO: fetch real chats from backend here.
         await new Promise((r) => setTimeout(r, 600));
         setFriends([]);
       } catch {
@@ -29,8 +34,8 @@ export default function NotificationsScreen() {
       setLoading(false);
     }
     loadInbox();
-    const t = setTimeout(() => setLoading(false), 2500);
-    return () => clearTimeout(t);
+    const tm = setTimeout(() => setLoading(false), 2500);
+    return () => clearTimeout(tm);
   }, []);
 
   function openChat(f: RealFriend) {
@@ -55,22 +60,21 @@ export default function NotificationsScreen() {
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 120 + insets.bottom }}>
         <View>
           <Text style={styles.smallLabel}>LOOPA</Text>
-          <Text style={styles.title}>Inbox</Text>
+          <Text style={styles.title}>{tr(t, "inbox", "Inbox")}</Text>
         </View>
 
         {isOffline && (
           <View style={styles.offlineBar}>
-            <Text style={styles.offlineText}>No internet — showing saved</Text>
+            <Text style={styles.offlineText}>{tr(t, "noInternetSaved", "No internet — showing saved")}</Text>
           </View>
         )}
 
-        {/* Inbox — real chats only */}
-        <Text style={styles.friendsTitle}>Inbox</Text>
+        <Text style={styles.friendsTitle}>{tr(t, "inbox", "Inbox")}</Text>
 
         {friends.length === 0 ? (
           <View style={styles.emptyState}>
-            <Text style={styles.emptyTitle}>No messages yet</Text>
-            <Text style={styles.emptyDescription}>{isOffline ? "Connect to internet to load your chats." : "Your real chats will show here when someone messages you."}</Text>
+            <Text style={styles.emptyTitle}>{tr(t, "noMessagesYet", "No messages yet")}</Text>
+            <Text style={styles.emptyDescription}>{isOffline ? tr(t, "connectToLoadChats", "Connect to internet to load your chats.") : tr(t, "realChatsWillShow", "Your real chats will show here when someone messages you.")}</Text>
           </View>
         ) : (
           friends.map((f) => (
