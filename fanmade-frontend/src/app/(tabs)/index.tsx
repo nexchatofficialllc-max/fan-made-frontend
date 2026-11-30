@@ -8,6 +8,12 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import CommentsSheet from "../../components/CommentsSheet";
 import ShareSheet from "../../components/ShareSheet";
 import { toggleSave } from "../../lib/saved";
+import { useLanguage } from "../../lib/language";
+
+function tr(t: (k: string) => string, key: string, fallback: string) {
+  const v = t(key);
+  return v === key ? fallback : v;
+}
 
 type VideoItem = {
   id: string;
@@ -18,6 +24,7 @@ type VideoItem = {
 };
 
 function FeedVideo({ item, active, isLiked, isSaved, onLike, onComment, onShare, onSave, bottomOffset }: any) {
+  const { t } = useLanguage();
   const player = useVideoPlayer(item.uri, (p: any) => {
     p.loop = true;
     p.muted = true;
@@ -43,28 +50,28 @@ function FeedVideo({ item, active, isLiked, isSaved, onLike, onComment, onShare,
             <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
             <MaterialCommunityIcons name={isLiked ? "heart" : "heart-outline"} size={26} color="#FFFFFF" />
           </View>
-          <Text style={styles.actionText}>Like</Text>
+          <Text style={styles.actionText}>{tr(t, "like", "Like")}</Text>
         </Pressable>
         <Pressable style={styles.actionButton} onPress={onComment}>
           <View style={styles.glassAction}>
             <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
             <MaterialCommunityIcons name="message-text-outline" size={26} color="#FFFFFF" />
           </View>
-          <Text style={styles.actionText}>Comment</Text>
+          <Text style={styles.actionText}>{tr(t, "comment", "Comment")}</Text>
         </Pressable>
         <Pressable style={styles.actionButton} onPress={onShare}>
           <View style={styles.glassAction}>
             <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
             <MaterialCommunityIcons name="share-variant-outline" size={26} color="#FFFFFF" />
           </View>
-          <Text style={styles.actionText}>Share</Text>
+          <Text style={styles.actionText}>{tr(t, "share", "Share")}</Text>
         </Pressable>
         <Pressable style={styles.actionButton} onPress={onSave}>
           <View style={[styles.glassAction, isSaved && styles.glassActionActive]}>
             <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
             <MaterialCommunityIcons name={isSaved ? "bookmark" : "bookmark-outline"} size={26} color="#FFFFFF" />
           </View>
-          <Text style={styles.actionText}>{isSaved ? "Saved" : "Save"}</Text>
+          <Text style={styles.actionText}>{isSaved ? tr(t, "saved", "Saved") : tr(t, "save", "Save")}</Text>
         </Pressable>
       </View>
     </View>
@@ -72,11 +79,11 @@ function FeedVideo({ item, active, isLiked, isSaved, onLike, onComment, onShare,
 }
 
 export default function HomeScreen() {
+  const { t } = useLanguage();
   const router = useRouter();
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
-  // REAL — no mock. Videos come from backend.
   const [videos, setVideos] = useState<VideoItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -90,8 +97,6 @@ export default function HomeScreen() {
     async function loadVideos() {
       setLoading(true);
       try {
-        // TODO: fetch real videos from backend / R2 list here.
-        // For now, empty = real, no fake videos.
         setVideos([]);
       } catch {
         setVideos([]);
@@ -129,8 +134,8 @@ export default function HomeScreen() {
     <View style={styles.container}>
       {videos.length === 0 ? (
         <View style={styles.emptyWrap}>
-          <Text style={styles.emptyTitle}>No videos yet</Text>
-          <Text style={styles.emptyText}>Upload your first video to Loopa.</Text>
+          <Text style={styles.emptyTitle}>{tr(t, "noVideosYet", "No videos yet")}</Text>
+          <Text style={styles.emptyText}>{tr(t, "uploadFirstVideo", "Upload your first video to Loopa.")}</Text>
         </View>
       ) : (
         <FlatList
