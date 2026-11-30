@@ -1,8 +1,27 @@
 import React, { useState } from "react";
 import { SafeAreaView, StyleSheet, Text, TextInput, TouchableOpacity, View, Alert } from "react-native";
 import { useRouter } from "expo-router";
-import { submitCreatorApplication, getMyApplication } from "../lib/creator-application";
 import { useLanguage } from "../lib/language";
+
+const API_URL = "https://fan-made-backend.nexchatofficialllc.workers.dev";
+
+async function submitCreatorApplication(input: { userId: string; creatorType: string; bio: string; sampleLink: string }) {
+  const res = await fetch(`${API_URL}/creator-application`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const data: any = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error || data?.message || "Failed to submit application");
+  return data;
+}
+
+async function getMyApplication(userId: string) {
+  const res = await fetch(`${API_URL}/creator-application?userId=${encodeURIComponent(userId)}`);
+  const data: any = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(data?.error || data?.message || "Failed to load application");
+  return data;
+}
 
 function tr(t: (k: string) => string, key: string, fallback: string) {
   const v = t(key);
