@@ -2,7 +2,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import React, { useEffect, useState } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useLanguage } from "../../lib/language";
 
 function tr(t: (k: string) => string, key: string, fallback: string) {
@@ -27,6 +27,8 @@ export default function Profile() {
 
   const [profileName, setProfileName] = useState("");
   const [profileUid, setProfileUid] = useState("");
+  const [bio, setBio] = useState("");
+  const [bioIndex, setBioIndex] = useState(0);
   const [myVideos, setMyVideos] = useState<RealVideo[]>([]);
   const [likedVideos, setLikedVideos] = useState<RealVideo[]>([]);
   const [repostedVideos, setRepostedVideos] = useState<RealVideo[]>([]);
@@ -40,6 +42,7 @@ export default function Profile() {
       try {
         setProfileName("");
         setProfileUid("");
+        setBio("");
         setMyVideos([]);
         setLikedVideos([]);
         setRepostedVideos([]);
@@ -50,6 +53,26 @@ export default function Profile() {
     }
     loadProfile();
   }, []);
+
+  // Fami auto-generate Bio — FREE, tap to generate, tap again for next one
+  function generateBio() {
+    const name = profileName.trim() || "Loopa";
+    const creatorTemplates = [
+      `${name} | Creator on Loopa • Anime, edits & moments`,
+      `Hi, I'm ${name} • Creating on Loopa • Follow for more`,
+      `${name} • Loopa Creator • Daily videos, anime & vibes`,
+    ];
+    const fanTemplates = [
+      `${name} | Fan on Loopa • Watching & supporting creators`,
+      `Hi, I'm ${name} • Fan on Loopa • Here for anime & good vibes`,
+      `${name} • Loopa Fan • Anime, edits & community`,
+    ];
+    const list = tab === "Fan" ? fanTemplates : creatorTemplates;
+    const next = list[bioIndex % list.length];
+    setBio(next);
+    setBioIndex((p) => p + 1);
+    // TODO: save bio to backend here
+  }
 
   async function pickBanner() {
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -131,6 +154,24 @@ export default function Profile() {
         <Text style={styles.profileUid}>{profileUid ? `UID: ${profileUid}` : `UID: —`}</Text>
       </View>
 
+      {/* Bio — Fami auto-generate */}
+      <View style={styles.bioWrap}>
+        <Text style={styles.bioLabel}>{tr(t, "bio", "Bio")}</Text>
+        <TextInput
+          value={bio}
+          onChangeText={setBio}
+          placeholder={tr(t, "bioPlaceholder", "Tell about yourself...")}
+          placeholderTextColor="#AAAAAA"
+          style={styles.bioInput}
+          multiline
+        />
+        <Pressable style={styles.famiBtn} onPress={generateBio}>
+          <MaterialCommunityIcons name="sparkles" size={16} color="#000000" />
+          <Text style={styles.famiBtnText}>{tr(t, "generateWithFami", "Generate with Fami")}</Text>
+        </Pressable>
+        <Text style={styles.famiHint}>{tr(t, "famiBioHint", "Tap again for another bio. You can edit it after.")}</Text>
+      </View>
+
       <View style={styles.tabs}>
         {TABS.map((tb) => (
           <Pressable key={tb.value} style={[styles.tab, tab === tb.value && styles.tabActive]} onPress={() => setTab(tb.value)}>
@@ -186,6 +227,12 @@ const styles = StyleSheet.create({
   avatarHint: { color: "#AAAAAA", fontSize: 11, marginTop: 8 },
   profileName: { color: "#FFFFFF", fontSize: 18, fontWeight: "900", marginTop: 8, textAlign: "center" },
   profileUid: { color: "#AAAAAA", fontSize: 12, marginTop: 4, textAlign: "center" },
+  bioWrap: { marginHorizontal: 16, marginTop: 14 },
+  bioLabel: { color: "#FFFFFF", fontSize: 13, fontWeight: "700", marginBottom: 8 },
+  bioInput: { backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, color: "#FFFFFF", fontSize: 14, minHeight: 56 },
+  famiBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#FFFFFF", borderRadius: 999, paddingVertical: 10, marginTop: 10 },
+  famiBtnText: { color: "#000000", fontSize: 13, fontWeight: "800" },
+  famiHint: { color: "#AAAAAA", fontSize: 11, marginTop: 6, textAlign: "center" },
   tabs: { flexDirection: "row", gap: 8, marginHorizontal: 16, marginTop: 16, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", borderRadius: 999, padding: 4 },
   tab: { flex: 1, paddingVertical: 9, borderRadius: 999, alignItems: "center" },
   tabActive: { backgroundColor: "#FFFFFF" },
