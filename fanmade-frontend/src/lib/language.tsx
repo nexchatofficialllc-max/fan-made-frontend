@@ -38,6 +38,10 @@ const TEXTS: Record<string, Record<string, string>> = {
 };
 
 type LangCtx = { code: string; t: (k: string) => string; setLanguage: (code: string) => void; label: string };
+const CREATE_TEXTS: Record<string, Record<string, string>> = {
+  en: { cancel: "Cancel", pickVideo: "Pick video from Loopa Gallery", changeVideo: "Change video from Loopa Gallery", suggests: "suggests", filter: "Filter", music: "Music", effect: "Effect", textOnVideo: "Text on video", textPlaceholder: "Add text on video...", tagSomeone: "Tag someone", noVideo: "No video picked yet", preview: "Preview", uploading: "Uploading...", uploaded: "Uploaded", selectVideoFirst: "Select video first", pickVideoMsg: "Pick a video from Loopa Gallery.", uploadFailed: "Upload failed", uploadFailedMsg: "Could not upload. Check your internet and try again." },
+  fr: { cancel: "Annuler", pickVideo: "Choisir une vidéo dans Loopa Gallery", changeVideo: "Changer de vidéo dans Loopa Gallery", suggests: "suggère", filter: "Filtre", music: "Musique", effect: "Effet", textOnVideo: "Texte sur la vidéo", textPlaceholder: "Ajouter du texte sur la vidéo...", tagSomeone: "Identifier quelqu’un", noVideo: "Aucune vidéo choisie", preview: "Aperçu", uploading: "Téléchargement...", uploaded: "Téléchargé", selectVideoFirst: "Choisissez d’abord une vidéo", pickVideoMsg: "Choisissez une vidéo dans Loopa Gallery.", uploadFailed: "Échec du téléchargement", uploadFailedMsg: "Impossible de télécharger. Vérifiez votre connexion et réessayez." },
+};
 const Ctx = createContext<LangCtx>({ code: "en", t: (k) => k, setLanguage: () => {}, label: "English (US)" });
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
@@ -49,7 +53,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     setCode(c);
     await AsyncStorage.setItem("loopa_language_code", c);
   }
-  const t = (k: string) => TEXTS[code]?.[k] ?? TEXTS["en"][k] ?? k;
+  const t = (k: string) => TEXTS[code]?.[k] ?? CREATE_TEXTS[code]?.[k] ?? TEXTS["en"][k] ?? CREATE_TEXTS["en"][k] ?? k;
   const label = LANGUAGES.find((l) => l.code === code)?.label ?? "English (US)";
   return <Ctx.Provider value={{ code, t, setLanguage, label }}>{children}</Ctx.Provider>;
 }
