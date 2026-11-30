@@ -1,12 +1,23 @@
 import React, { useState } from "react";
 import { SafeAreaView, StyleSheet, Text, TextInput, TouchableOpacity, View, Alert } from "react-native";
 import { useRouter } from "expo-router";
-import { submitCreatorApplication, getMyApplication } from "../../lib/creator-application";
+import { submitCreatorApplication, getMyApplication } from "../lib/creator-application";
+import { useLanguage } from "../lib/language";
+
+function tr(t: (k: string) => string, key: string, fallback: string) {
+  const v = t(key);
+  return v === key ? fallback : v;
+}
 
 // Manga removed
-const CREATOR_TYPES = ["Video", "Posts", "Mixed"];
+const CREATOR_TYPES = [
+  { value: "Video", key: "video", fallback: "Video" },
+  { value: "Posts", key: "posts", fallback: "Posts" },
+  { value: "Mixed", key: "mixed", fallback: "Mixed" },
+];
 
 export default function AccountTypeScreen() {
+  const { t } = useLanguage();
   const router = useRouter();
   const [accountType, setAccountType] = useState("");
   const [creatorType, setCreatorType] = useState("Video");
@@ -27,18 +38,18 @@ export default function AccountTypeScreen() {
     setSaving(true);
     try {
       await submitCreatorApplication({ userId, creatorType, bio, sampleLink });
-      Alert.alert("Application sent", "Your Creator application is pending. We will review it.");
+      Alert.alert(tr(t, "appSent", "Application sent"), tr(t, "appSentMsg", "Your Creator application is pending. We will review it."));
       router.push({ pathname: "./watch-preferences", params: { accountType } });
     } catch (e: any) {
       if (e.message.includes("already a Creator")) {
-        Alert.alert("Already Creator", "You are already a Creator.");
+        Alert.alert(tr(t, "alreadyCreator", "Already Creator"), tr(t, "alreadyCreatorMsg", "You are already a Creator."));
         router.push({ pathname: "./watch-preferences", params: { accountType } });
       } else if (e.message.includes("pending")) {
-        Alert.alert("Already pending", "You already have a pending application.");
+        Alert.alert(tr(t, "alreadyPending", "Already pending"), tr(t, "alreadyPendingMsg", "You already have a pending application."));
         const app = await getMyApplication(userId);
         console.log("My application:", app);
       } else {
-        Alert.alert("Error", e.message);
+        Alert.alert(tr(t, "error", "Error"), e.message);
       }
     }
     setSaving(false);
@@ -47,38 +58,38 @@ export default function AccountTypeScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
-        <Text style={styles.title}>What are you here as?</Text>
-        <Text style={styles.subtitle}>Choose how you want to use LOOPA.</Text>
+        <Text style={styles.title}>{tr(t, "whatAreYouHereAs", "What are you here as?")}</Text>
+        <Text style={styles.subtitle}>{tr(t, "chooseHow", "Choose how you want to use LOOPA.")}</Text>
 
         <TouchableOpacity style={[styles.option, accountType === "Fan" && styles.optionSelected]} onPress={() => setAccountType("Fan")}>
-          <Text style={[styles.optionTitle, accountType === "Fan" && styles.optionTextSelected]}>Fan</Text>
-          <Text style={[styles.optionDescription, accountType === "Fan" && styles.optionTextSelected]}>Watch, follow, like, save, and join the community.</Text>
+          <Text style={[styles.optionTitle, accountType === "Fan" && styles.optionTextSelected]}>{tr(t, "fan", "Fan")}</Text>
+          <Text style={[styles.optionDescription, accountType === "Fan" && styles.optionTextSelected]}>{tr(t, "fanDesc", "Watch, follow, like, save, and join the community.")}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity style={[styles.option, accountType === "Creator" && styles.optionSelected]} onPress={() => setAccountType("Creator")}>
-          <Text style={[styles.optionTitle, accountType === "Creator" && styles.optionTextSelected]}>Creator</Text>
-          <Text style={[styles.optionDescription, accountType === "Creator" && styles.optionTextSelected]}>Create and share videos and posts on LOOPA.</Text>
+          <Text style={[styles.optionTitle, accountType === "Creator" && styles.optionTextSelected]}>{tr(t, "creator", "Creator")}</Text>
+          <Text style={[styles.optionDescription, accountType === "Creator" && styles.optionTextSelected]}>{tr(t, "creatorDesc", "Create and share videos and posts on LOOPA.")}</Text>
         </TouchableOpacity>
 
         {accountType === "Creator" && (
           <View>
-            <Text style={styles.label}>Creator type</Text>
+            <Text style={styles.label}>{tr(t, "creatorType", "Creator type")}</Text>
             <View style={styles.typeRow}>
-              {CREATOR_TYPES.map((t) => (
-                <TouchableOpacity key={t} style={[styles.typeChip, creatorType === t && styles.typeChipActive]} onPress={() => setCreatorType(t)}>
-                  <Text style={[styles.typeText, creatorType === t && styles.typeTextActive]}>{t}</Text>
+              {CREATOR_TYPES.map((ct) => (
+                <TouchableOpacity key={ct.value} style={[styles.typeChip, creatorType === ct.value && styles.typeChipActive]} onPress={() => setCreatorType(ct.value)}>
+                  <Text style={[styles.typeText, creatorType === ct.value && styles.typeTextActive]}>{tr(t, ct.key, ct.fallback)}</Text>
                 </TouchableOpacity>
               ))}
             </View>
-            <Text style={styles.label}>Why do you want to be a Creator? (bio)</Text>
-            <TextInput value={bio} onChangeText={setBio} placeholder="Tell us about you..." placeholderTextColor="#AAAAAA" style={styles.input} multiline />
-            <Text style={styles.label}>Sample link</Text>
-            <TextInput value={sampleLink} onChangeText={setSampleLink} placeholder="Link to your video / post" placeholderTextColor="#AAAAAA" style={styles.input} autoCapitalize="none" />
+            <Text style={styles.label}>{tr(t, "whyCreator", "Why do you want to be a Creator? (bio)")}</Text>
+            <TextInput value={bio} onChangeText={setBio} placeholder={tr(t, "tellAboutYou", "Tell us about you...")} placeholderTextColor="#AAAAAA" style={styles.input} multiline />
+            <Text style={styles.label}>{tr(t, "sampleLink", "Sample link")}</Text>
+            <TextInput value={sampleLink} onChangeText={setSampleLink} placeholder={tr(t, "linkPlaceholder", "Link to your video / post")} placeholderTextColor="#AAAAAA" style={styles.input} autoCapitalize="none" />
           </View>
         )}
 
         <TouchableOpacity style={[styles.button, !accountType && styles.buttonDisabled]} disabled={!accountType || saving} onPress={handleContinue}>
-          <Text style={styles.buttonText}>{saving ? "Sending..." : accountType === "Creator" ? "Submit Creator Application" : "Continue"}</Text>
+          <Text style={styles.buttonText}>{saving ? tr(t, "sending", "Sending...") : accountType === "Creator" ? tr(t, "submitCreatorApp", "Submit Creator Application") : tr(t, "continue", "Continue")}</Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>
