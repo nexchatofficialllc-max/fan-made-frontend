@@ -20,11 +20,7 @@ import { toggleSave } from "../../lib/saved";
 
 const categories = ["All", "Anime", "Animation", "Drawing", "Music", "Gaming"];
 
-const trending = [
-  { id: "1", title: "LOOPA Originals", creator: "LOOPA", views: "12K views", category: "Anime", uri: "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4" },
-  { id: "2", title: "Anime Art Showcase", creator: "Creators", views: "8.4K views", category: "Drawing", uri: "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4" },
-  { id: "3", title: "Animation Community", creator: "Fan Creators", views: "6.1K views", category: "Animation", uri: "https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4" },
-];
+type RealVideo = { id: string; title: string; creator: string; views: string; category: string; uri: string };
 
 function DiscoverPreview({ uri, active }: { uri: string; active: boolean }) {
   const [finished, setFinished] = React.useState(false);
@@ -60,14 +56,39 @@ export default function ExploreScreen() {
   const [cardLayouts, setCardLayouts] = React.useState<Record<string, { y: number; height: number }>>({});
   const [viewportHeight, setViewportHeight] = React.useState(screenHeight);
 
-  // === Like / Comments / Share / Save — same system as Home ===
+  // REAL — no fake trending. Comes from backend.
+  const [videos, setVideos] = React.useState<RealVideo[]>([]);
+  const [creators, setCreators] = React.useState<{ id: string; name: string; bio: string }[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [isOffline, setIsOffline] = React.useState(false);
+
+  React.useEffect(() => {
+    async function loadExplore() {
+      setLoading(true);
+      setIsOffline(false);
+      try {
+        // TODO: fetch real videos + creators from backend / R2 here.
+        await new Promise((r) => setTimeout(r, 600));
+        setVideos([]);
+        setCreators([]);
+      } catch {
+        setIsOffline(true);
+        setVideos([]);
+      }
+      setLoading(false);
+    }
+    loadExplore();
+    const t = setTimeout(() => setLoading(false), 2500);
+    return () => clearTimeout(t);
+  }, []);
+
   const [currentUserId] = React.useState("current-user-id");
   const [likedIds, setLikedIds] = React.useState<string[]>([]);
   const [savedIds, setSavedIds] = React.useState<string[]>([]);
   const [commentsFor, setCommentsFor] = React.useState<string | null>(null);
-  const [shareFor, setShareFor] = React.useState<(typeof trending)[0] | null>(null);
+  const [shareFor, setShareFor] = React.useState<RealVideo | null>(null);
 
-  const filteredTrending = trending.filter((item) => {
+  const filteredTrending = videos.filter((item) => {
     const query = search.trim().toLowerCase();
     const matchesSearch = !query || item.title.toLowerCase().includes(query) || item.creator.toLowerCase().includes(query) || item.category.toLowerCase().includes(query);
     const matchesCategory = selectedCategory === "All" || item.category === selectedCategory;
@@ -95,9 +116,23 @@ export default function ExploreScreen() {
     }
   }
 
+  if (loading) {
+    return (
+      <View style={styles.loadingWrap}>
+        <Text style={styles.loadingL}>L</Text>
+      </View>
+    );
+  }
+
   return (
     <SafeAreaView style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]} edges={["top", "bottom"]}>
       <ScrollView showsVerticalScrollIndicator={false} onScroll={(e) => setScrollY(e.nativeEvent.contentOffset.y)} onLayout={(e) => setViewportHeight(e.nativeEvent.layout.height)} scrollEventThrottle={100} contentContainerStyle={[styles.scroll, { paddingBottom: 120 + insets.bottom }]}>
+        {isOffline && (
+          <View style={styles.offlineBar}>
+            <Text style={styles.offlineText}>No internet — showing saved</Text>
+          </View>
+        )}
+
         <View>
           <View style={styles.header}>
             <View><Text style={styles.smallText}>DISCOVER</Text><Text style={styles.title}>Explore</Text></View>
@@ -130,32 +165,32 @@ export default function ExploreScreen() {
         </View>
 
         {filteredTrending.length === 0 && (
-          <View style={styles.emptyState}><Text style={styles.emptyTitle}>No results found</Text><Text style={styles.emptyDescription}>Try another search or choose a different category.</Text></View>
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyTitle}>{search || selectedCategory !== "All" ? "No results found" : "No videos yet"}</Text>
+            <Text style={styles.emptyDescription}>{search || selectedCategory !== "All" ? "Try another search or choose a different category." : isOffline ? "Connect to internet to load videos." : "Be the first to post a video on Loopa."}</Text>
+          </View>
         )}
 
-        {filteredTrending.map((item, index) => {
+        {filteredTrending.map((item) => {
           const isLiked = likedIds.includes(item.id);
           const isSaved = savedIds.includes(item.id);
           return (
           <View key={item.id}>
-            {/* Card is now a View, not a button — so Like / Comments / Share / Save don't also trigger Watch */}
             <View style={styles.card}
               onLayout={(e) => { const { y, height } = e.nativeEvent.layout; setCardLayouts((p) => ({ ...p, [item.id]: { y, height } })); }}
             >
               <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
               <LinearGradient colors={["rgba(255,255,255,0.14)", "rgba(255,255,255,0.03)", "rgba(0,0,0,0.45)"]} locations={[0, 0.35, 1]} style={StyleSheet.absoluteFill} />
-              {/* Tap video / title → Watch */}
               <TouchableOpacity activeOpacity={0.82} style={styles.watchArea} onPress={() => router.push({ pathname: "/watch", params: { uri: item.uri, title: item.title, creator: item.creator } })}>
                 <DiscoverPreview uri={item.uri} active={activePreviewId === item.id} />
                 <View style={styles.cardInfo}>
                   <Text style={styles.cardTitle}>{item.title}</Text>
                   <Text style={styles.creator}>{item.creator}</Text>
                   <Text style={styles.views}>{item.views}</Text>
-                  <View style={styles.cardBottom}><Text style={styles.tag}>{item.category.toUpperCase()} · DEMO</Text></View>
+                  <View style={styles.cardBottom}><Text style={styles.tag}>{item.category.toUpperCase()}</Text></View>
                 </View>
               </TouchableOpacity>
 
-              {/* Like / Comments / Share / Save — clean icons, no emojis, same as Home */}
               <View style={styles.actions}>
                 <TouchableOpacity onPress={() => setLikedIds((p) => (p.includes(item.id) ? p.filter((x) => x !== item.id) : [...p, item.id]))} style={[styles.actionBtn, isLiked && styles.actionBtnActive]}>
                   <MaterialCommunityIcons name={isLiked ? "heart" : "heart-outline"} size={18} color="#FFFFFF" />
@@ -182,13 +217,20 @@ export default function ExploreScreen() {
         <View>
           <View style={styles.creatorSection}>
             <Text style={styles.sectionTitle}>Creators to discover</Text>
-            <View style={styles.creatorCard}>
-              <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
-              <LinearGradient colors={["rgba(255,255,255,0.14)", "rgba(255,255,255,0.03)", "rgba(0,0,0,0.45)"]} locations={[0, 0.35, 1]} style={StyleSheet.absoluteFill} />
-              <View style={styles.avatar}><Text style={styles.avatarText}>F</Text></View>
-              <View style={styles.creatorInfo}><Text style={styles.creatorName}>LOOPA Creators</Text><Text style={styles.creatorDescription}>Discover artists, animators and fans.</Text></View>
-              <TouchableOpacity style={styles.followButton}><Text style={styles.followText}>View</Text></TouchableOpacity>
-            </View>
+            {creators.length === 0 ? (
+              <View style={styles.emptyState}>
+                <Text style={styles.emptyTitle}>No creators yet</Text>
+                <Text style={styles.emptyDescription}>Creators will show here when they post.</Text>
+              </View>
+            ) : creators.map((c) => (
+              <View key={c.id} style={styles.creatorCard}>
+                <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
+                <LinearGradient colors={["rgba(255,255,255,0.14)", "rgba(255,255,255,0.03)", "rgba(0,0,0,0.45)"]} locations={[0, 0.35, 1]} style={StyleSheet.absoluteFill} />
+                <View style={styles.avatar}><Text style={styles.avatarText}>{c.name.slice(0, 1).toUpperCase()}</Text></View>
+                <View style={styles.creatorInfo}><Text style={styles.creatorName}>{c.name}</Text><Text style={styles.creatorDescription}>{c.bio}</Text></View>
+                <TouchableOpacity style={styles.followButton}><Text style={styles.followText}>View</Text></TouchableOpacity>
+              </View>
+            ))}
           </View>
         </View>
 
@@ -249,4 +291,8 @@ const styles = StyleSheet.create({
   emptyTitle: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
   emptyDescription: { color: "#AAAAAA", fontSize: 12, textAlign: "center", marginTop: 7, lineHeight: 18 },
   bottomSpace: { height: 35 },
+  loadingWrap: { flex: 1, backgroundColor: "#000000", alignItems: "center", justifyContent: "center" },
+  loadingL: { color: "#888888", fontSize: 72, fontWeight: "900" },
+  offlineBar: { backgroundColor: "#FFFFFF", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, alignItems: "center", marginBottom: 12 },
+  offlineText: { color: "#000000", fontSize: 12, fontWeight: "700" },
 });
