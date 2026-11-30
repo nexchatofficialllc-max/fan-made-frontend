@@ -17,12 +17,26 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import CommentsSheet from "../../components/CommentsSheet";
 import ShareSheet from "../../components/ShareSheet";
 import { toggleSave } from "../../lib/saved";
+import { useLanguage } from "../../lib/language";
 
-const categories = ["All", "Anime", "Animation", "Drawing", "Music", "Gaming"];
+function tr(t: (k: string) => string, key: string, fallback: string) {
+  const v = t(key);
+  return v === key ? fallback : v;
+}
+
+const CATEGORIES = [
+  { value: "All", key: "catAll", fallback: "All" },
+  { value: "Anime", key: "catAnime", fallback: "Anime" },
+  { value: "Animation", key: "catAnimation", fallback: "Animation" },
+  { value: "Drawing", key: "catDrawing", fallback: "Drawing" },
+  { value: "Music", key: "catMusic", fallback: "Music" },
+  { value: "Gaming", key: "catGaming", fallback: "Gaming" },
+];
 
 type RealVideo = { id: string; title: string; creator: string; views: string; category: string; uri: string };
 
 function DiscoverPreview({ uri, active }: { uri: string; active: boolean }) {
+  const { t } = useLanguage();
   const [finished, setFinished] = React.useState(false);
   const player = useVideoPlayer(uri, (videoPlayer) => { videoPlayer.loop = false; videoPlayer.muted = true; });
   React.useEffect(() => {
@@ -39,7 +53,7 @@ function DiscoverPreview({ uri, active }: { uri: string; active: boolean }) {
       {!active || finished ? (
         <View style={styles.previewOverlay}>
           <MaterialCommunityIcons name="play" size={24} color="#FFFFFF" />
-          <Text style={styles.previewLabel}>{finished ? "Preview ended · Tap to watch" : "Video preview"}</Text>
+          <Text style={styles.previewLabel}>{finished ? tr(t, "previewEnded", "Preview ended · Tap to watch") : tr(t, "videoPreview", "Video preview")}</Text>
         </View>
       ) : null}
     </View>
@@ -47,6 +61,7 @@ function DiscoverPreview({ uri, active }: { uri: string; active: boolean }) {
 }
 
 export default function ExploreScreen() {
+  const { t } = useLanguage();
   const [search, setSearch] = React.useState("");
   const [selectedCategory, setSelectedCategory] = React.useState("All");
   const router = useRouter();
@@ -56,7 +71,6 @@ export default function ExploreScreen() {
   const [cardLayouts, setCardLayouts] = React.useState<Record<string, { y: number; height: number }>>({});
   const [viewportHeight, setViewportHeight] = React.useState(screenHeight);
 
-  // REAL — no fake trending. Comes from backend.
   const [videos, setVideos] = React.useState<RealVideo[]>([]);
   const [creators, setCreators] = React.useState<{ id: string; name: string; bio: string }[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -67,7 +81,6 @@ export default function ExploreScreen() {
       setLoading(true);
       setIsOffline(false);
       try {
-        // TODO: fetch real videos + creators from backend / R2 here.
         await new Promise((r) => setTimeout(r, 600));
         setVideos([]);
         setCreators([]);
@@ -78,8 +91,8 @@ export default function ExploreScreen() {
       setLoading(false);
     }
     loadExplore();
-    const t = setTimeout(() => setLoading(false), 2500);
-    return () => clearTimeout(t);
+    const tm = setTimeout(() => setLoading(false), 2500);
+    return () => clearTimeout(tm);
   }, []);
 
   const [currentUserId] = React.useState("current-user-id");
@@ -129,13 +142,13 @@ export default function ExploreScreen() {
       <ScrollView showsVerticalScrollIndicator={false} onScroll={(e) => setScrollY(e.nativeEvent.contentOffset.y)} onLayout={(e) => setViewportHeight(e.nativeEvent.layout.height)} scrollEventThrottle={100} contentContainerStyle={[styles.scroll, { paddingBottom: 120 + insets.bottom }]}>
         {isOffline && (
           <View style={styles.offlineBar}>
-            <Text style={styles.offlineText}>No internet — showing saved</Text>
+            <Text style={styles.offlineText}>{tr(t, "noInternetSaved", "No internet — showing saved")}</Text>
           </View>
         )}
 
         <View>
           <View style={styles.header}>
-            <View><Text style={styles.smallText}>DISCOVER</Text><Text style={styles.title}>Explore</Text></View>
+            <View><Text style={styles.smallText}>{tr(t, "discover", "DISCOVER")}</Text><Text style={styles.title}>{tr(t, "explore", "Explore")}</Text></View>
             <View style={styles.headerIcon}><BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} /><MaterialCommunityIcons name="sparkles" size={21} color="#FFFFFF" /></View>
           </View>
         </View>
@@ -144,30 +157,30 @@ export default function ExploreScreen() {
           <View style={styles.searchBox}>
             <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
             <MaterialCommunityIcons name="magnify" size={22} color="#FFFFFF" />
-            <TextInput value={search} onChangeText={setSearch} placeholder="Search LOOPA" placeholderTextColor="#AAAAAA" style={styles.input} />
+            <TextInput value={search} onChangeText={setSearch} placeholder={tr(t, "searchLoopa", "Search LOOPA")} placeholderTextColor="#AAAAAA" style={styles.input} />
           </View>
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categories}>
-          {categories.map((category) => {
-            const active = selectedCategory === category;
+          {CATEGORIES.map((category) => {
+            const active = selectedCategory === category.value;
             return (
-              <TouchableOpacity key={category} onPress={() => setSelectedCategory(category)} style={[styles.category, active && styles.categoryActive]}>
-                <Text style={[styles.categoryText, active && styles.categoryTextActive]}>{category}</Text>
+              <TouchableOpacity key={category.value} onPress={() => setSelectedCategory(category.value)} style={[styles.category, active && styles.categoryActive]}>
+                <Text style={[styles.categoryText, active && styles.categoryTextActive]}>{tr(t, category.key, category.fallback)}</Text>
               </TouchableOpacity>
             );
           })}
         </ScrollView>
 
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Trending</Text>
-          <TouchableOpacity><Text style={styles.seeAll}>See all</Text></TouchableOpacity>
+          <Text style={styles.sectionTitle}>{tr(t, "trending", "Trending")}</Text>
+          <TouchableOpacity><Text style={styles.seeAll}>{tr(t, "seeAll", "See all")}</Text></TouchableOpacity>
         </View>
 
         {filteredTrending.length === 0 && (
           <View style={styles.emptyState}>
-            <Text style={styles.emptyTitle}>{search || selectedCategory !== "All" ? "No results found" : "No videos yet"}</Text>
-            <Text style={styles.emptyDescription}>{search || selectedCategory !== "All" ? "Try another search or choose a different category." : isOffline ? "Connect to internet to load videos." : "Be the first to post a video on Loopa."}</Text>
+            <Text style={styles.emptyTitle}>{search || selectedCategory !== "All" ? tr(t, "noResults", "No results found") : tr(t, "noVideosYet", "No videos yet")}</Text>
+            <Text style={styles.emptyDescription}>{search || selectedCategory !== "All" ? tr(t, "tryAnother", "Try another search or choose a different category.") : isOffline ? tr(t, "connectToLoad", "Connect to internet to load videos.") : tr(t, "beFirst", "Be the first to post a video on Loopa.")}</Text>
           </View>
         )}
 
@@ -194,19 +207,19 @@ export default function ExploreScreen() {
               <View style={styles.actions}>
                 <TouchableOpacity onPress={() => setLikedIds((p) => (p.includes(item.id) ? p.filter((x) => x !== item.id) : [...p, item.id]))} style={[styles.actionBtn, isLiked && styles.actionBtnActive]}>
                   <MaterialCommunityIcons name={isLiked ? "heart" : "heart-outline"} size={18} color="#FFFFFF" />
-                  <Text style={styles.actionText}>Like</Text>
+                  <Text style={styles.actionText}>{tr(t, "like", "Like")}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => setCommentsFor(item.id)} style={styles.actionBtn}>
                   <MaterialCommunityIcons name="message-text-outline" size={18} color="#FFFFFF" />
-                  <Text style={styles.actionText}>Comments</Text>
+                  <Text style={styles.actionText}>{tr(t, "comments", "Comments")}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => setShareFor(item)} style={styles.actionBtn}>
                   <MaterialCommunityIcons name="share-variant-outline" size={18} color="#FFFFFF" />
-                  <Text style={styles.actionText}>Share</Text>
+                  <Text style={styles.actionText}>{tr(t, "share", "Share")}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => handleSave(item.id)} style={[styles.actionBtn, isSaved && styles.actionBtnActive]}>
                   <MaterialCommunityIcons name={isSaved ? "bookmark" : "bookmark-outline"} size={18} color="#FFFFFF" />
-                  <Text style={styles.actionText}>{isSaved ? "Saved" : "Save"}</Text>
+                  <Text style={styles.actionText}>{isSaved ? tr(t, "saved", "Saved") : tr(t, "save", "Save")}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -216,11 +229,11 @@ export default function ExploreScreen() {
 
         <View>
           <View style={styles.creatorSection}>
-            <Text style={styles.sectionTitle}>Creators to discover</Text>
+            <Text style={styles.sectionTitle}>{tr(t, "creatorsToDiscover", "Creators to discover")}</Text>
             {creators.length === 0 ? (
               <View style={styles.emptyState}>
-                <Text style={styles.emptyTitle}>No creators yet</Text>
-                <Text style={styles.emptyDescription}>Creators will show here when they post.</Text>
+                <Text style={styles.emptyTitle}>{tr(t, "noCreatorsYet", "No creators yet")}</Text>
+                <Text style={styles.emptyDescription}>{tr(t, "creatorsWillShow", "Creators will show here when they post.")}</Text>
               </View>
             ) : creators.map((c) => (
               <View key={c.id} style={styles.creatorCard}>
@@ -228,7 +241,7 @@ export default function ExploreScreen() {
                 <LinearGradient colors={["rgba(255,255,255,0.14)", "rgba(255,255,255,0.03)", "rgba(0,0,0,0.45)"]} locations={[0, 0.35, 1]} style={StyleSheet.absoluteFill} />
                 <View style={styles.avatar}><Text style={styles.avatarText}>{c.name.slice(0, 1).toUpperCase()}</Text></View>
                 <View style={styles.creatorInfo}><Text style={styles.creatorName}>{c.name}</Text><Text style={styles.creatorDescription}>{c.bio}</Text></View>
-                <TouchableOpacity style={styles.followButton}><Text style={styles.followText}>View</Text></TouchableOpacity>
+                <TouchableOpacity style={styles.followButton}><Text style={styles.followText}>{tr(t, "view", "View")}</Text></TouchableOpacity>
               </View>
             ))}
           </View>
