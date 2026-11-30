@@ -1,6 +1,6 @@
-const API_URL = "https://your-backend-url"; // TODO: your real backend URL
+const API_URL = "https://fan-made-backend.nexchatofficialllc.workers.dev";
 
-export async function submitCreatorApplication({ userId, creatorType, bio, sampleLink }) {
+export async function submitCreatorApplication({ userId, creatorType, bio, sampleLink }: any) {
   const res = await fetch(`${API_URL}/creator-application`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -11,13 +11,13 @@ export async function submitCreatorApplication({ userId, creatorType, bio, sampl
   return json.data;
 }
 
-export async function getMyApplication(userId) {
+export async function getMyApplication(userId: string) {
   const res = await fetch(`${API_URL}/creator-application/${userId}`);
   const json = await res.json();
   return json.data;
 }
 
-export async function getMyAccountType(userId) {
+export async function getMyAccountType(userId: string) {
   const res = await fetch(`${API_URL}/account-type/${userId}`);
   const json = await res.json();
   return json.account_type;
