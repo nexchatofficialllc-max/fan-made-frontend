@@ -5,11 +5,18 @@ import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useLanguage } from "../../lib/language";
+
+function tr(t: (k: string) => string, key: string, fallback: string) {
+  const v = t(key);
+  return v === key ? fallback : v;
+}
 
 type RealVideo = { id: string; type: string; title: string; creator: string; category: string; uri: string };
 type RealCreator = { id: string; name: string; handle: string; bio: string };
 
 export default function SearchScreen() {
+  const { t } = useLanguage();
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [realVideos, setRealVideos] = useState<RealVideo[]>([]);
@@ -30,8 +37,6 @@ export default function SearchScreen() {
       }
       setLoading(true);
       try {
-        // TODO: search real backend here with `q`.
-        // For now, empty = real, no fake results.
         setRealVideos([]);
         setRealCreators([]);
       } catch {
@@ -48,14 +53,14 @@ export default function SearchScreen() {
       <View style={[styles.content, { paddingBottom: 120 + insets.bottom }]}>
         <View>
           <Text style={styles.smallLabel}>LOOPA</Text>
-          <Text style={styles.title}>Search</Text>
+          <Text style={styles.title}>{tr(t, "search", "Search")}</Text>
         </View>
 
         <View style={styles.searchBox}>
           <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
           <LinearGradient colors={["rgba(255,255,255,0.18)", "rgba(255,255,255,0.05)", "rgba(0,0,0,0.55)"]} locations={[0, 0.35, 1]} style={StyleSheet.absoluteFill} />
           <MaterialCommunityIcons name="magnify" size={24} color="#FFFFFF" />
-          <TextInput value={query} onChangeText={setQuery} placeholder="Search LOOPA" placeholderTextColor="#888888" style={styles.input} autoCapitalize="none" autoCorrect={false} returnKeyType="search" />
+          <TextInput value={query} onChangeText={setQuery} placeholder={tr(t, "searchLoopa", "Search LOOPA")} placeholderTextColor="#888888" style={styles.input} autoCapitalize="none" autoCorrect={false} returnKeyType="search" />
           {query.length > 0 && (
             <Pressable onPress={() => setQuery("")} hitSlop={10}>
               <MaterialCommunityIcons name="close-circle" size={22} color="#AAAAAA" />
@@ -63,7 +68,7 @@ export default function SearchScreen() {
           )}
         </View>
 
-        {!isSearching && <Text style={styles.hint}>Search creators, videos, posts and more.</Text>}
+        {!isSearching && <Text style={styles.hint}>{tr(t, "searchHint", "Search creators, videos, posts and more.")}</Text>}
 
         <ScrollView showsVerticalScrollIndicator={false} style={styles.results}>
           {isSearching && loading && (
@@ -75,14 +80,14 @@ export default function SearchScreen() {
           {isSearching && !loading && !hasResults && (
             <View style={styles.empty}>
               <MaterialCommunityIcons name="magnify" size={32} color="#FFFFFF" />
-              <Text style={styles.emptyTitle}>No results for "{query}"</Text>
-              <Text style={styles.emptyText}>Try another name or title.</Text>
+              <Text style={styles.emptyTitle}>{tr(t, "noResultsFor", "No results for")} "{query}"</Text>
+              <Text style={styles.emptyText}>{tr(t, "tryAnotherName", "Try another name or title.")}</Text>
             </View>
           )}
 
           {realCreators.length > 0 && (
             <>
-              <Text style={styles.sectionTitle}>Creators</Text>
+              <Text style={styles.sectionTitle}>{tr(t, "creators", "Creators")}</Text>
               {realCreators.map((c) => (
                 <Pressable key={c.id} style={styles.creatorCard} onPress={() => router.push("/profile")}>
                   <View style={styles.creatorAvatar}>
@@ -100,7 +105,7 @@ export default function SearchScreen() {
 
           {realVideos.length > 0 && (
             <>
-              <Text style={styles.sectionTitle}>Videos</Text>
+              <Text style={styles.sectionTitle}>{tr(t, "videos", "Videos")}</Text>
               {realVideos.map((item) => (
                 <Pressable key={item.id} style={styles.videoCard} onPress={() => router.push({ pathname: "/watch", params: { uri: item.uri, title: item.title, creator: item.creator } })}>
                   <View style={styles.videoThumb}>
