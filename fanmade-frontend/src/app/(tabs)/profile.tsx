@@ -5,7 +5,7 @@ import { useRouter } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import * as ImagePicker from "expo-image-picker";
-import { useLanguage } from "../../../lib/language";
+import { useLanguage } from "../../lib/language";
 
 const API_URL = "https://fan-made-backend.nexchatofficialllc.workers.dev";
 const USER_ID = "current-user-id";
