@@ -1,5 +1,5 @@
 // lib/upload.js — Loopa upload to R2 via Worker
-const API_URL = "PASTE-YOUR-WORKER-URL-HERE";
+const API_URL = "https://fan-made-backend.nexchatofficialllc.workers.dev";
 
 export async function uploadVideoToServer(videoUri) {
   const form = new FormData();
