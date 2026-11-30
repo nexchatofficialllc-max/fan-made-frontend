@@ -10,7 +10,8 @@ type Profile = { name: string; uid: string; avatarUri: string };
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { t, code, setLanguage, label } = useLanguage();
+  const { t, code, setLanguage } = useLanguage();
+  const label = LANGUAGES.find((l) => l.code === code)?.label ?? "English";
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [profile, setProfile] = useState<Profile>({ name: "Your Name", uid: "000000", avatarUri: "" });
@@ -140,7 +141,7 @@ export default function SettingsScreen() {
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>{t("language")}</Text>
             {LANGUAGES.map((l) => (
-              <Pressable key={l.code} style={styles.langRow} onPress={async () => { await setLanguage(l.code); setShowLang(false); }}>
+              <Pressable key={l.code} style={styles.langRow} onPress={() => { setLanguage(l.code as any); setShowLang(false); }}>
                 <Text style={styles.langText}>{l.label}</Text>
                 {code === l.code && <Text style={styles.check}>✓</Text>}
               </Pressable>
