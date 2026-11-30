@@ -3,7 +3,8 @@ import { SafeAreaView, StyleSheet, Text, TextInput, TouchableOpacity, View, Aler
 import { useRouter } from "expo-router";
 import { submitCreatorApplication, getMyApplication } from "../../lib/creator-application";
 
-const CREATOR_TYPES = ["Video", "Manga", "Posts", "Mixed"];
+// Manga removed
+const CREATOR_TYPES = ["Video", "Posts", "Mixed"];
 
 export default function AccountTypeScreen() {
   const router = useRouter();
@@ -13,19 +14,16 @@ export default function AccountTypeScreen() {
   const [sampleLink, setSampleLink] = useState("");
   const [saving, setSaving] = useState(false);
 
-  // TODO: replace with real logged-in user id from your auth
   const userId = "current-user-id";
 
   async function handleContinue() {
     if (!accountType || saving) return;
 
-    // Fan = no application, just go to watch-preferences
     if (accountType === "Fan") {
       router.push({ pathname: "./watch-preferences", params: { accountType } });
       return;
     }
 
-    // Creator = submit application to backend
     setSaving(true);
     try {
       await submitCreatorApplication({ userId, creatorType, bio, sampleLink });
@@ -59,10 +57,9 @@ export default function AccountTypeScreen() {
 
         <TouchableOpacity style={[styles.option, accountType === "Creator" && styles.optionSelected]} onPress={() => setAccountType("Creator")}>
           <Text style={[styles.optionTitle, accountType === "Creator" && styles.optionTextSelected]}>Creator</Text>
-          <Text style={[styles.optionDescription, accountType === "Creator" && styles.optionTextSelected]}>Create and share videos, manga, and posts on LOOPA.</Text>
+          <Text style={[styles.optionDescription, accountType === "Creator" && styles.optionTextSelected]}>Create and share videos and posts on LOOPA.</Text>
         </TouchableOpacity>
 
-        {/* Creator application form — only when Creator is picked */}
         {accountType === "Creator" && (
           <View>
             <Text style={styles.label}>Creator type</Text>
@@ -76,7 +73,7 @@ export default function AccountTypeScreen() {
             <Text style={styles.label}>Why do you want to be a Creator? (bio)</Text>
             <TextInput value={bio} onChangeText={setBio} placeholder="Tell us about you..." placeholderTextColor="#AAAAAA" style={styles.input} multiline />
             <Text style={styles.label}>Sample link</Text>
-            <TextInput value={sampleLink} onChangeText={setSampleLink} placeholder="Link to your video / manga / post" placeholderTextColor="#AAAAAA" style={styles.input} autoCapitalize="none" />
+            <TextInput value={sampleLink} onChangeText={setSampleLink} placeholder="Link to your video / post" placeholderTextColor="#AAAAAA" style={styles.input} autoCapitalize="none" />
           </View>
         )}
 
