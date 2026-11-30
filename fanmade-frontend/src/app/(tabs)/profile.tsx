@@ -3,23 +3,34 @@ import { useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import React, { useEffect, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { useLanguage } from "../../lib/language";
+
+function tr(t: (k: string) => string, key: string, fallback: string) {
+  const v = t(key);
+  return v === key ? fallback : v;
+}
 
 type RealVideo = { id: string; title: string; uri: string };
 
+const TABS = [
+  { value: "Creator", key: "creator", fallback: "Creator" },
+  { value: "Like", key: "like", fallback: "Like" },
+  { value: "Fan", key: "fan", fallback: "Fan" },
+];
+
 export default function Profile() {
+  const { t } = useLanguage();
   const router = useRouter();
   const [tab, setTab] = useState("Creator");
   const [iconTab, setIconTab] = useState("video");
   const [loading, setLoading] = useState(true);
 
-  // REAL — no fake. Comes from backend.
   const [profileName, setProfileName] = useState("");
   const [profileUid, setProfileUid] = useState("");
   const [myVideos, setMyVideos] = useState<RealVideo[]>([]);
   const [likedVideos, setLikedVideos] = useState<RealVideo[]>([]);
   const [repostedVideos, setRepostedVideos] = useState<RealVideo[]>([]);
 
-  // Banner + Avatar upload — FREE, no payment, user uploads by themselves
   const [bannerUri, setBannerUri] = useState<string | null>(null);
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
 
@@ -49,7 +60,6 @@ export default function Profile() {
     });
     if (!result.canceled) {
       setBannerUri(result.assets[0].uri);
-      // TODO: upload bannerUri to backend / R2 here.
     }
   }
 
@@ -62,7 +72,6 @@ export default function Profile() {
     });
     if (!result.canceled) {
       setAvatarUri(result.assets[0].uri);
-      // TODO: upload avatarUri to backend / R2 here.
     }
   }
 
@@ -86,14 +95,13 @@ export default function Profile() {
 
   return (
     <View style={styles.container}>
-      {/* Banner — tap to upload, FREE, no payment */}
       <Pressable style={styles.banner} onPress={pickBanner}>
         {bannerUri ? (
           <Image source={{ uri: bannerUri }} style={styles.bannerImage} />
         ) : (
           <View style={styles.bannerPlaceholder}>
             <MaterialCommunityIcons name="image-plus-outline" size={26} color="#FFFFFF" />
-            <Text style={styles.bannerHint}>Tap to upload banner</Text>
+            <Text style={styles.bannerHint}>{tr(t, "tapToUploadBanner", "Tap to upload banner")}</Text>
           </View>
         )}
         <View style={styles.bannerTop}>
@@ -106,7 +114,6 @@ export default function Profile() {
         </View>
       </Pressable>
 
-      {/* Avatar — tap to upload, FREE, no payment */}
       <View style={styles.avatarWrap}>
         <Pressable onPress={pickAvatar}>
           <View style={styles.avatarRing}>
@@ -119,15 +126,15 @@ export default function Profile() {
             )}
           </View>
         </Pressable>
-        <Text style={styles.avatarHint}>Tap avatar to upload</Text>
-        <Text style={styles.profileName}>{profileName || "Your Name"}</Text>
-        <Text style={styles.profileUid}>{profileUid ? `UID: ${profileUid}` : "UID: —"}</Text>
+        <Text style={styles.avatarHint}>{tr(t, "tapAvatarToUpload", "Tap avatar to upload")}</Text>
+        <Text style={styles.profileName}>{profileName || tr(t, "yourName", "Your Name")}</Text>
+        <Text style={styles.profileUid}>{profileUid ? `UID: ${profileUid}` : `UID: —`}</Text>
       </View>
 
       <View style={styles.tabs}>
-        {["Creator", "Like", "Fan"].map((t) => (
-          <Pressable key={t} style={[styles.tab, tab === t && styles.tabActive]} onPress={() => setTab(t)}>
-            <Text style={[styles.tabText, tab === t && styles.tabTextActive]}>{t}</Text>
+        {TABS.map((tb) => (
+          <Pressable key={tb.value} style={[styles.tab, tab === tb.value && styles.tabActive]} onPress={() => setTab(tb.value)}>
+            <Text style={[styles.tabText, tab === tb.value && styles.tabTextActive]}>{tr(t, tb.key, tb.fallback)}</Text>
           </Pressable>
         ))}
       </View>
@@ -147,8 +154,8 @@ export default function Profile() {
 
       {list.length === 0 ? (
         <View style={styles.emptyWrap}>
-          <Text style={styles.emptyTitle}>{tab === "Like" ? "No liked videos yet" : tab === "Fan" ? "No fans yet" : "No videos yet"}</Text>
-          <Text style={styles.emptyText}>{tab === "Creator" ? "Upload your first video to Loopa." : ""}</Text>
+          <Text style={styles.emptyTitle}>{tab === "Like" ? tr(t, "noLikedVideosYet", "No liked videos yet") : tab === "Fan" ? tr(t, "noFansYet", "No fans yet") : tr(t, "noVideosYet", "No videos yet")}</Text>
+          <Text style={styles.emptyText}>{tab === "Creator" ? tr(t, "uploadFirstVideo", "Upload your first video to Loopa.") : ""}</Text>
         </View>
       ) : (
         <View style={styles.grid}>
