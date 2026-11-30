@@ -74,6 +74,15 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   tr: { cancel: "İptal", pickVideo: "Loopa Gallery'den video seç", changeVideo: "Loopa Gallery'den videoyu değiştir", suggests: "öneriyor", filter: "Filtre", music: "Müzik", effect: "Efekt", textOnVideo: "Videoda yazı", textPlaceholder: "Videoya yazı ekle...", tagSomeone: "Birini etiketle", noVideo: "Henüz video seçilmedi", preview: "Önizleme", uploading: "Yükleniyor...", uploaded: "Yüklendi", selectVideoFirst: "Önce video seç", pickVideoMsg: "Loopa Gallery'den video seç.", uploadFailed: "Yükleme başarısız", uploadFailedMsg: "Yüklenemedi. İnternetini kontrol edip tekrar dene." },
   id: { cancel: "Batal", pickVideo: "Pilih video dari Loopa Gallery", changeVideo: "Ubah video dari Loopa Gallery", suggests: "menyarankan", filter: "Filter", music: "Musik", effect: "Efek", textOnVideo: "Teks di video", textPlaceholder: "Tambah teks di video...", tagSomeone: "Tandai seseorang", noVideo: "Belum ada video", preview: "Pratinjau", uploading: "Mengunggah...", uploaded: "Terunggah", selectVideoFirst: "Pilih video dulu", pickVideoMsg: "Pilih video dari Loopa Gallery.", uploadFailed: "Gagal mengunggah", uploadFailedMsg: "Tidak bisa mengunggah. Periksa internet dan coba lagi." },
   nl: { cancel: "Annuleren", pickVideo: "Kies video uit Loopa Gallery", changeVideo: "Wijzig video uit Loopa Gallery", suggests: "stelt voor", filter: "Filter", music: "Muziek", effect: "Effect", textOnVideo: "Tekst op video", textPlaceholder: "Voeg tekst toe op video...", tagSomeone: "Iemand taggen", noVideo: "Nog geen video gekozen", preview: "Voorbeeld", uploading: "Uploaden...", uploaded: "Geüpload", selectVideoFirst: "Kies eerst een video", pickVideoMsg: "Kies een video uit Loopa Gallery.", uploadFailed: "Uploaden mislukt", uploadFailedMsg: "Kon niet uploaden. Controleer je internet en probeer opnieuw." },
+};
+
+const Ctx = createContext<LangCtx>({ code: "en", t: (k) => k, setLanguage: () => {}, label: "English (US)" });
+
+export function LanguageProvider({ children }: { children: React.ReactNode }) {
+  const [code, setCode] = useState("en");
+  useEffect(() => { AsyncStorage.getItem("loopa-language").then((v) => { if (v) setCode(v); }).catch(() => {}); }, []);
+  const setLanguage = (c: string) => { setCode(c); AsyncStorage.setItem("loopa-language", c).catch(() => {}); };
+  const t = (k: string) => TEXTS[code]?.[k] ?? CREATE_TEXTS[code]?.[k] ?? TEXTS["en"][k] ?? CREATE_TEXTS["en"][k] ?? k;
   const label = LANGUAGES.find((l) => l.code === code)?.label ?? "English (US)";
   return <Ctx.Provider value={{ code, t, setLanguage, label }}>{children}</Ctx.Provider>;
 }
