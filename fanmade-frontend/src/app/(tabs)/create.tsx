@@ -5,6 +5,7 @@ import { useRouter, useLocalSearchParams } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Video } from "expo-av";
 import { uploadVideoToServer } from "../../lib/upload";
+import { useLanguage } from "../../lib/language";
 
 const FILTERS = ["Normal", "Black & White", "Warm", "Cool"];
 const MUSICS = ["No music", "Loopa Sound 1", "Loopa Sound 2"];
@@ -14,7 +15,6 @@ function parseHashtags(value: string): string[] {
   const matches = value.match(/#[a-zA-Z0-9_]+/g) ?? [];
   return matches.map((t) => t.slice(1).toLowerCase()).filter((t, i, l) => l.indexOf(t) === i).slice(0, 10);
 }
-
 function famiTagsFromText(text: string): string[] {
   const words = text.toLowerCase().replace(/#[a-zA-Z0-9_]+/g, "").split(/[^a-z0-9]+/).filter((w) => w.length >= 3).filter((w, i, l) => l.indexOf(w) === i).slice(0, 5);
   if (!words.includes("loopa")) words.push("loopa");
@@ -25,6 +25,7 @@ export default function CreateTab() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ videoUri?: string; media?: string }>();
+  const { t } = useLanguage();
 
   const [videoUri, setVideoUri] = useState<string | null>(null);
   const [filter, setFilter] = useState("Normal");
@@ -36,64 +37,39 @@ export default function CreateTab() {
   const [posting, setPosting] = useState(false);
   const [toast, setToast] = useState("");
 
-  // SYNC - pick comes from Media Picker, not own gallery
   useEffect(() => {
     if (params.videoUri && typeof params.videoUri === "string") setVideoUri(params.videoUri);
     if (params.media && typeof params.media === "string") {
-      try {
-        const arr = JSON.parse(params.media);
-        if (Array.isArray(arr) && arr[0]) setVideoUri(arr[0]);
-      } catch {}
+      try { const arr = JSON.parse(params.media); if (Array.isArray(arr) && arr[0]) setVideoUri(arr[0]); } catch {}
     }
   }, [params.videoUri, params.media]);
 
-  function nextFilter() {
-    const i = FILTERS.indexOf(filter);
-    setFilter(FILTERS[(i + 1) % FILTERS.length]);
-  }
-  function nextMusic() {
-    const i = MUSICS.indexOf(music);
-    setMusic(MUSICS[(i + 1) % MUSICS.length]);
-  }
-  function nextEffect() {
-    const i = EFFECTS.indexOf(effect);
-    setEffect(EFFECTS[(i + 1) % EFFECTS.length]);
-  }
-
+  function nextFilter() { const i = FILTERS.indexOf(filter); setFilter(FILTERS[(i + 1) % FILTERS.length]); }
+  function nextMusic() { const i = MUSICS.indexOf(music); setMusic(MUSICS[(i + 1) % MUSICS.length]); }
+  function nextEffect() { const i = EFFECTS.indexOf(effect); setEffect(EFFECTS[(i + 1) % EFFECTS.length]); }
   function filterOverlayColor() {
     if (filter === "Black & White") return "rgba(255,255,255,0.15)";
     if (filter === "Warm") return "rgba(255,200,100,0.15)";
     if (filter === "Cool") return "rgba(100,200,255,0.15)";
     return "transparent";
   }
-
   const hashtags = parseHashtags(desc);
   const famiTags = famiTagsFromText(desc);
   function addFamiTag(tag: string) {
     if (desc.includes(`#${tag}`)) return;
-    setDesc((t) => (t.trim() === "" ? `#${tag}` : `${t.trim()} #${tag}`));
+    setDesc((prev) => (prev.trim() === "" ? `#${tag}` : `${prev.trim()} #${tag}`));
   }
-
   async function onPost() {
-    if (!videoUri) {
-      Alert.alert("Select video first", "Pick a video from Loopa Gallery.");
-      return;
-    }
-    setPosting(true);
-    setToast("Uploading...");
+    if (!videoUri) { Alert.alert(t("selectVideoFirst"), t("pickVideoMsg")); return; }
+    setPosting(true); setToast(t("uploading"));
     try {
       const saved = await uploadVideoToServer(videoUri);
       console.log("Saved:", saved, { filter, music, effect, desc, tagged });
-      setToast("Uploaded");
-      setPosting(false);
-      setTimeout(() => {
-        setToast("");
-        router.push("/(tabs)");
-      }, 5000);
+      setToast(t("uploaded")); setPosting(false);
+      setTimeout(() => { setToast(""); router.push("/(tabs)"); }, 5000);
     } catch (e: any) {
-      setToast("");
-      setPosting(false);
-      Alert.alert("Upload failed", "Could not upload. Check your internet and try again.");
+      setToast(""); setPosting(false);
+      Alert.alert(t("uploadFailed"), t("uploadFailedMsg"));
     }
   }
 
@@ -101,29 +77,23 @@ export default function CreateTab() {
     <SafeAreaView style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]} edges={["top", "bottom"]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()}>
-            <Text style={styles.back}>‹ Back</Text>
-          </TouchableOpacity>
-          <Text style={styles.title}>Create</Text>
-          <TouchableOpacity onPress={() => router.push("/(tabs)")}>
-            <Text style={styles.next}>Cancel</Text>
-          </TouchableOpacity>
+          <TouchableOpacity onPress={() => router.back()}><Text style={styles.back}>{t("back")}</Text></TouchableOpacity>
+          <Text style={styles.title}>{t("create")}</Text>
+          <TouchableOpacity onPress={() => router.push("/(tabs)")}><Text style={styles.next}>{t("cancel")}</Text></TouchableOpacity>
         </View>
 
-        {/* PICK FROM THEM - no own gallery anymore */}
         <TouchableOpacity style={styles.pickBtn} onPress={() => router.push({ pathname: "/create/media-picker", params: { type: "Videos" } })}>
           <MaterialCommunityIcons name="play" size={20} color="#000000" />
-          <Text style={styles.pickBtnText}>{videoUri ? "Change video from Loopa Gallery" : "Pick video from Loopa Gallery"}</Text>
+          <Text style={styles.pickBtnText}>{videoUri ? t("changeVideo") : t("pickVideo")}</Text>
         </TouchableOpacity>
 
-        {/* TOP - LEFT = description + hashtags, RIGHT = small video preview */}
         <View style={styles.topRow}>
           <View style={styles.leftCol}>
-            <Text style={styles.label}>Description</Text>
-            <TextInput value={desc} onChangeText={setDesc} placeholder="Description + #hashtags" placeholderTextColor="#AAAAAA" style={styles.input} multiline />
+            <Text style={styles.label}>{t("description")}</Text>
+            <TextInput value={desc} onChangeText={setDesc} placeholder={`${t("description")} + #hashtags`} placeholderTextColor="#AAAAAA" style={styles.input} multiline />
             {hashtags.length > 0 && <Text style={styles.joinedHashtags}>{hashtags.map((h) => `#${h}`).join(" ")}</Text>}
 
-            <Text style={styles.label}>Fami suggests</Text>
+            <Text style={styles.label}>Fami {t("suggests")}</Text>
             <View style={styles.famiRow}>
               {famiTags.map((tag) => (
                 <TouchableOpacity key={tag} onPress={() => addFamiTag(tag)} style={styles.famiChip}>
@@ -132,22 +102,16 @@ export default function CreateTab() {
               ))}
             </View>
 
-            <Text style={styles.label}>Filter / Music / Effect</Text>
+            <Text style={styles.label}>{t("filter")} / {t("music")} / {t("effect")}</Text>
             <View style={styles.toolsRow}>
-              <TouchableOpacity style={styles.toolChipActive} onPress={nextFilter}>
-                <Text style={styles.toolTextActive}>Filter: {filter}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.toolChipActive} onPress={nextMusic}>
-                <Text style={styles.toolTextActive}>Music: {music}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.toolChipActive} onPress={nextEffect}>
-                <Text style={styles.toolTextActive}>Effect: {effect}</Text>
-              </TouchableOpacity>
+              <TouchableOpacity style={styles.toolChipActive} onPress={nextFilter}><Text style={styles.toolTextActive}>{t("filter")}: {filter}</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.toolChipActive} onPress={nextMusic}><Text style={styles.toolTextActive}>{t("music")}: {music}</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.toolChipActive} onPress={nextEffect}><Text style={styles.toolTextActive}>{t("effect")}: {effect}</Text></TouchableOpacity>
             </View>
 
-            <Text style={styles.label}>Text on video</Text>
-            <TextInput value={overlayText} onChangeText={setOverlayText} placeholder="Add text on video..." placeholderTextColor="#AAAAAA" style={styles.input} />
-            <Text style={styles.label}>Tag someone</Text>
+            <Text style={styles.label}>{t("textOnVideo")}</Text>
+            <TextInput value={overlayText} onChangeText={setOverlayText} placeholder={t("textPlaceholder")} placeholderTextColor="#AAAAAA" style={styles.input} />
+            <Text style={styles.label}>{t("tagSomeone")}</Text>
             <TextInput value={tagged} onChangeText={setTagged} placeholder="@username" placeholderTextColor="#AAAAAA" style={styles.input} />
           </View>
 
@@ -159,27 +123,20 @@ export default function CreateTab() {
                 {overlayText !== "" && <Text style={styles.overlayText}>{overlayText}</Text>}
               </View>
             ) : (
-              <View style={styles.previewEmpty}>
-                <Text style={styles.previewEmptyText}>No video{`\n`}picked yet</Text>
-              </View>
+              <View style={styles.previewEmpty}><Text style={styles.previewEmptyText}>{t("noVideo")}</Text></View>
             )}
-            <Text style={styles.previewLabel}>Preview • {filter} • {music} • {effect}</Text>
+            <Text style={styles.previewLabel}>{t("preview")} • {filter} • {music} • {effect}</Text>
           </View>
         </View>
       </ScrollView>
 
-      {/* DOWN - Post button at bottom */}
       <View style={styles.bottom}>
         <TouchableOpacity style={[styles.postBtn, posting && styles.postBtnDisabled]} onPress={onPost} disabled={posting}>
-          <Text style={styles.postBtnText}>{posting ? "Uploading..." : "Post"}</Text>
+          <Text style={styles.postBtnText}>{posting ? t("uploading") : t("postBtn")}</Text>
         </TouchableOpacity>
       </View>
 
-      {toast !== "" && (
-        <View style={styles.toast}>
-          <Text style={styles.toastText}>{toast}</Text>
-        </View>
-      )}
+      {toast !== "" && (<View style={styles.toast}><Text style={styles.toastText}>{toast}</Text></View>)}
     </SafeAreaView>
   );
 }
