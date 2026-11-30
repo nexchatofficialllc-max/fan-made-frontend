@@ -5,6 +5,7 @@ import { useRouter } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import * as MediaLibrary from "expo-media-library";
 import { Video } from "expo-av";
+import { uploadVideoToServer } from "../../lib/upload";
 
 const FILTERS = ["Normal", "Black & White", "Warm", "Cool"];
 const MUSICS = ["No music", "Loopa Sound 1", "Loopa Sound 2"];
@@ -14,21 +15,16 @@ export default function CreateTab() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  // LOOPA OWN GALLERY — not phone picker
   const [gallery, setGallery] = useState<MediaLibrary.Asset[]>([]);
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
-
-  // STEP 1 — Selected video from Loopa Gallery
   const [videoUri, setVideoUri] = useState<string | null>(null);
   const [videoName, setVideoName] = useState("");
 
-  // STEP 2 — Filter / Music / Text + Effect
   const [filter, setFilter] = useState("Normal");
   const [music, setMusic] = useState("No music");
   const [overlayText, setOverlayText] = useState("");
   const [effect, setEffect] = useState("None");
 
-  // STEP 3 — Post
   const [desc, setDesc] = useState("");
   const [hashtag, setHashtag] = useState("");
   const [tagged, setTagged] = useState("");
@@ -71,18 +67,26 @@ export default function CreateTab() {
     return "transparent";
   }
 
-  function onPost() {
+  // REAL POST — uploads to R2 Worker, no fake
+  async function onPost() {
     if (!videoUri) {
       Alert.alert("Select video first", "Pick a video from Loopa Gallery.");
       return;
     }
     setPosting(true);
-    // TODO: upload videoUri + filter + music + overlayText + effect + desc + hashtag to backend / R2
-    setTimeout(() => {
-      setPosting(false);
-      Alert.alert("Posted", `Posted ${videoName} with ${filter} / ${music} / ${effect}`);
+    try {
+      // 1. Upload real video to R2 via Worker
+      const savedFileName = await uploadVideoToServer(videoUri);
+
+      // 2. TODO: save post (savedFileName + filter + music + overlayText + effect + desc + hashtag + tagged) to your backend / Supabase
+      console.log("Saved to R2:", savedFileName, { filter, music, effect, desc, hashtag, tagged });
+
+      Alert.alert("Posted", `Video saved to R2 as ${savedFileName}`);
       router.push("/(tabs)");
-    }, 800);
+    } catch (e: any) {
+      Alert.alert("Upload failed", e.message || "Could not upload to R2. Check Worker URL in lib/upload.js");
+    }
+    setPosting(false);
   }
 
   return (
@@ -98,7 +102,6 @@ export default function CreateTab() {
           </TouchableOpacity>
         </View>
 
-        {/* STEP 1 — LOOPA GALLERY SELECTOR */}
         <Text style={styles.stepTitle}>1. Loopa Gallery — pick video</Text>
 
         {hasPermission === false ? (
@@ -139,7 +142,6 @@ export default function CreateTab() {
           </View>
         )}
 
-        {/* PREVIEW — only after you pick from Loopa Gallery */}
         {videoUri && (
           <>
             <View style={styles.preview}>
@@ -151,7 +153,6 @@ export default function CreateTab() {
               </View>
             </View>
 
-            {/* STEP 2 — 3 THINGS BEFORE UPLOADING */}
             <Text style={styles.sectionTitle}>2. Add before uploading</Text>
             <View style={styles.toolsRow}>
               <TouchableOpacity style={styles.toolChipActive} onPress={nextFilter}>
@@ -173,7 +174,6 @@ export default function CreateTab() {
               <Text style={styles.famiBtnText}>Edit with Fami</Text>
             </TouchableOpacity>
 
-            {/* STEP 3 */}
             <Text style={styles.sectionTitle}>3. Description and hashtag</Text>
             <TextInput value={desc} onChangeText={setDesc} placeholder="Description" placeholderTextColor="#AAAAAA" style={styles.input} />
             <TextInput value={hashtag} onChangeText={setHashtag} placeholder="#hashtag" placeholderTextColor="#AAAAAA" style={styles.input} />
@@ -188,7 +188,7 @@ export default function CreateTab() {
             <Text style={styles.hashtagList}>Hashtag: {hashtag || "#loopa"}</Text>
 
             <TouchableOpacity style={styles.postBtn} onPress={onPost} disabled={posting}>
-              <Text style={styles.postBtnText}>{posting ? "Posting..." : "Post"}</Text>
+              <Text style={styles.postBtnText}>{posting ? "Uploading to R2..." : "Post"}</Text>
             </TouchableOpacity>
           </>
         )}
