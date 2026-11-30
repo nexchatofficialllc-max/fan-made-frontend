@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Alert, FlatList, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -19,6 +19,23 @@ const FAMI_BIOS = [
   "New here, making my own lane. Watch, like, follow.",
 ];
 
+// Upload image to R2 via Worker — returns real R2 URL
+async function uploadImageToR2(localUri: string, folder: "avatars" | "banners"): Promise<string> {
+  const res = await fetch(localUri);
+  const blob = await res.blob();
+  const form = new FormData();
+  form.append("file", blob as any, `${folder}-${USER_ID}-${Date.now()}.jpg`);
+  form.append("folder", folder);
+  form.append("userId", USER_ID);
+  form.append("type", folder);
+
+  const up = await fetch(`${API_URL}/upload`, { method: "POST", body: form });
+  const data: any = await up.json().catch(() => ({}));
+  if (!up.ok) throw new Error(data?.error || "Upload failed");
+  const url = data.url || data.publicUrl || data.key ? `${API_URL}/file/${data.key}` : null;
+  return data.url || data.publicUrl || url || localUri;
+}
+
 export default function Profile() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -26,17 +43,17 @@ export default function Profile() {
 
   const [banner, setBanner] = useState<string | null>(null);
   const [avatar, setAvatar] = useState<string | null>(null);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [name, setName] = useState("Your Name");
   const [uid, setUid] = useState("—");
   const [bio, setBio] = useState("");
   const [bioIndex, setBioIndex] = useState(0);
 
-  // Numbers only — NOT selectable
   const [creatorCount, setCreatorCount] = useState(0);
   const [likeCount, setLikeCount] = useState(0);
   const [fanCount, setFanCount] = useState(0);
 
-  // Real tabs
   const [tab, setTab] = useState<"videos" | "reposts" | "liked">("videos");
   const [videos, setVideos] = useState<VideoItem[]>([]);
   const [reposts, setReposts] = useState<VideoItem[]>([]);
@@ -95,23 +112,37 @@ export default function Profile() {
   async function pickBanner() {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) return;
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
-    if (!res.canceled && res.assets[0]) {
-      const uri = res.assets[0].uri;
-      setBanner(uri);
-      await fetch(`${API_URL}/profile/banner`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: USER_ID, banner: uri }) }).catch(() => {});
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.85, allowsEditing: true, aspect: [16, 9] });
+    if (res.canceled || !res.assets[0]) return;
+    const localUri = res.assets[0].uri;
+    setBanner(localUri);
+    setUploadingBanner(true);
+    try {
+      const r2Url = await uploadImageToR2(localUri, "banners");
+      setBanner(r2Url);
+      await fetch(`${API_URL}/profile/banner`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: USER_ID, banner: r2Url }) });
+    } catch (e: any) {
+      Alert.alert(t("uploadFailed"), e.message);
     }
+    setUploadingBanner(false);
   }
 
   async function pickAvatar() {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) return;
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
-    if (!res.canceled && res.assets[0]) {
-      const uri = res.assets[0].uri;
-      setAvatar(uri);
-      await fetch(`${API_URL}/profile/avatar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: USER_ID, avatar: uri }) }).catch(() => {});
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.85, allowsEditing: true, aspect: [1, 1] });
+    if (res.canceled || !res.assets[0]) return;
+    const localUri = res.assets[0].uri;
+    setAvatar(localUri);
+    setUploadingAvatar(true);
+    try {
+      const r2Url = await uploadImageToR2(localUri, "avatars");
+      setAvatar(r2Url);
+      await fetch(`${API_URL}/profile/avatar`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: USER_ID, avatar: r2Url }) });
+    } catch (e: any) {
+      Alert.alert(t("uploadFailed"), e.message);
     }
+    setUploadingAvatar(false);
   }
 
   function generateWithFami() {
@@ -146,25 +177,30 @@ export default function Profile() {
   return (
     <SafeAreaView style={[styles.container, { paddingTop: insets.top }]} edges={["top"]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 120 }}>
-        {/* Banner */}
-        <TouchableOpacity onPress={pickBanner} activeOpacity={0.9} style={styles.bannerWrap}>
-          {banner ? <Image source={{ uri: banner }} style={styles.banner} /> : <View style={styles.bannerEmpty} />}
+        {/* Banner — full width, 16:9, properly arranged */}
+        <View style={styles.bannerWrap}>
+          {banner ? <Image source={{ uri: banner }} style={styles.banner} resizeMode="cover" /> : <View style={styles.bannerEmpty} />}
+          <BlurView intensity={20} tint="dark" style={styles.bannerShade} />
           <View style={styles.bannerTopRow}>
             <TouchableOpacity onPress={() => router.push("/(tabs)/profile/edit")} style={styles.iconGlass}><MaterialCommunityIcons name="pencil" size={18} color="#FFFFFF" /></TouchableOpacity>
-            <TouchableOpacity onPress={() => router.push("/(tabs)/profile/edit")} style={styles.iconGlass}><MaterialCommunityIcons name="image-plus" size={18} color="#FFFFFF" /></TouchableOpacity>
+            <TouchableOpacity onPress={pickBanner} style={styles.iconGlass}><MaterialCommunityIcons name="image-plus" size={18} color="#FFFFFF" /></TouchableOpacity>
             <TouchableOpacity onPress={() => router.push("/settings")} style={styles.iconGlass}><MaterialCommunityIcons name="cog" size={18} color="#FFFFFF" /></TouchableOpacity>
           </View>
-          {!banner && <Text style={styles.bannerText}>Tap to upload banner</Text>}
-        </TouchableOpacity>
+          <TouchableOpacity onPress={pickBanner} style={styles.bannerTap} activeOpacity={0.9}>
+            {uploadingBanner ? <ActivityIndicator color="#FFFFFF" /> : !banner ? <Text style={styles.bannerText}>Tap to upload banner</Text> : <Text style={styles.bannerChange}>Change banner</Text>}
+          </TouchableOpacity>
+        </View>
 
-        {/* Avatar */}
+        {/* Avatar — centered, overlapping banner, white ring */}
         <View style={styles.avatarWrap}>
           <TouchableOpacity onPress={pickAvatar} activeOpacity={0.9} style={styles.avatarBtn}>
             {avatar ? <Image source={{ uri: avatar }} style={styles.avatar} /> : <View style={styles.avatarEmpty}><MaterialCommunityIcons name="account" size={44} color="#FFFFFF" /></View>}
+            {uploadingAvatar && <View style={styles.avatarLoading}><ActivityIndicator color="#FFFFFF" /></View>}
+            <View style={styles.avatarPlus}><Text style={styles.avatarPlusText}>+</Text></View>
           </TouchableOpacity>
           <TouchableOpacity onPress={() => router.push("/settings")} style={styles.gearBtn}><MaterialCommunityIcons name="cog" size={20} color="#AAAAAA" /></TouchableOpacity>
         </View>
-        <Text style={styles.tapAvatar}>Tap avatar to upload</Text>
+        <Text style={styles.tapAvatar}>{uploadingAvatar ? "Uploading avatar to R2..." : "Tap avatar to upload"}</Text>
         <Text style={styles.name}>{name}</Text>
         <Text style={styles.uid}>UID: {uid}</Text>
 
@@ -178,25 +214,16 @@ export default function Profile() {
         </TouchableOpacity>
         <Text style={styles.famiHint}>Tap again for another bio. You can edit it after.</Text>
 
-        {/* Creator / Like / Fan — NUMBERS ONLY, not selectable */}
+        {/* Creator / Like / Fan — NUMBERS ONLY */}
         <View style={styles.statsGlass}>
-          <View style={styles.stat}>
-            <Text style={styles.statNum}>{creatorCount}</Text>
-            <Text style={styles.statLabel}>Creator</Text>
-          </View>
+          <View style={styles.stat}><Text style={styles.statNum}>{creatorCount}</Text><Text style={styles.statLabel}>Creator</Text></View>
           <View style={styles.statDivider} />
-          <View style={styles.stat}>
-            <Text style={styles.statNum}>{likeCount}</Text>
-            <Text style={styles.statLabel}>Like</Text>
-          </View>
+          <View style={styles.stat}><Text style={styles.statNum}>{likeCount}</Text><Text style={styles.statLabel}>Like</Text></View>
           <View style={styles.statDivider} />
-          <View style={styles.stat}>
-            <Text style={styles.statNum}>{fanCount}</Text>
-            <Text style={styles.statLabel}>Fan</Text>
-          </View>
+          <View style={styles.stat}><Text style={styles.statNum}>{fanCount}</Text><Text style={styles.statLabel}>Fan</Text></View>
         </View>
 
-        {/* Viewers — real people who viewed you */}
+        {/* Viewers */}
         <Text style={styles.sectionLabel}>Viewed your account</Text>
         {viewers.length === 0 ? (
           <Text style={styles.emptySmall}>{loading ? "Loading..." : "No views yet"}</Text>
@@ -226,7 +253,6 @@ export default function Profile() {
           ))}
         </View>
 
-        {/* Videos list */}
         {currentList.length === 0 ? (
           <View style={styles.noVideos}>
             <Text style={styles.noVideosTitle}>No {tab} yet</Text>
@@ -245,18 +271,24 @@ export default function Profile() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000000" },
-  bannerWrap: { height: 140, backgroundColor: "#111111", overflow: "hidden" },
+  bannerWrap: { height: 170, backgroundColor: "#111111", overflow: "hidden", position: "relative" },
   banner: { width: "100%", height: "100%" },
   bannerEmpty: { width: "100%", height: "100%", backgroundColor: "#0A0A0A" },
-  bannerTopRow: { position: "absolute", top: 12, left: 12, right: 12, flexDirection: "row", justifyContent: "space-between" },
+  bannerShade: { position: "absolute", top: 0, left: 0, right: 0, height: 56 },
+  bannerTopRow: { position: "absolute", top: 12, left: 12, right: 12, flexDirection: "row", justifyContent: "space-between", zIndex: 2 },
   iconGlass: { width: 38, height: 38, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.10)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", alignItems: "center", justifyContent: "center" },
-  bannerText: { position: "absolute", top: 52, left: 0, right: 0, textAlign: "center", color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
-  avatarWrap: { alignItems: "center", marginTop: -52, position: "relative" },
-  avatarBtn: { width: 108, height: 108, borderRadius: 999, borderWidth: 3, borderColor: "#FFFFFF", overflow: "hidden", backgroundColor: "#1A1A1A" },
+  bannerTap: { position: "absolute", left: 0, right: 0, bottom: 22, alignItems: "center", zIndex: 1 },
+  bannerText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
+  bannerChange: { color: "#FFFFFF", fontSize: 12, fontWeight: "700", backgroundColor: "rgba(0,0,0,0.45)", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, overflow: "hidden" },
+  avatarWrap: { alignItems: "center", marginTop: -54, position: "relative", zIndex: 3 },
+  avatarBtn: { width: 112, height: 112, borderRadius: 999, borderWidth: 3, borderColor: "#FFFFFF", overflow: "hidden", backgroundColor: "#1A1A1A", position: "relative" },
   avatar: { width: "100%", height: "100%" },
   avatarEmpty: { width: "100%", height: "100%", alignItems: "center", justifyContent: "center" },
+  avatarLoading: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.5)", alignItems: "center", justifyContent: "center" },
+  avatarPlus: { position: "absolute", bottom: 4, right: 4, width: 28, height: 28, borderRadius: 999, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "#000000" },
+  avatarPlusText: { color: "#000000", fontSize: 18, fontWeight: "900", lineHeight: 20 },
   gearBtn: { position: "absolute", left: 16, top: 40, width: 44, height: 44, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center" },
-  tapAvatar: { textAlign: "center", color: "#AAAAAA", fontSize: 13, marginTop: 8 },
+  tapAvatar: { textAlign: "center", color: "#AAAAAA", fontSize: 13, marginTop: 10 },
   name: { textAlign: "center", color: "#FFFFFF", fontSize: 24, fontWeight: "900", marginTop: 8 },
   uid: { textAlign: "center", color: "#AAAAAA", fontSize: 14, marginTop: 4 },
   sectionLabel: { color: "#FFFFFF", fontSize: 16, fontWeight: "800", marginTop: 22, marginLeft: 18, marginBottom: 10 },
