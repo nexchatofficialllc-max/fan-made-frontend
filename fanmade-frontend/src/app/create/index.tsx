@@ -22,6 +22,13 @@ const options = [
     icon: "🎬",
     title: "Video",
     description: "Share your fan content with the community.",
+    type: "Videos",
+  },
+  {
+    icon: "🖼",
+    title: "Post",
+    description: "Share images, description and hashtags.",
+    type: "Images",
   },
 ];
 
@@ -61,7 +68,8 @@ export default function CreateScreen() {
                 onPressIn={() => { cardScale.value = withSpring(0.97, { damping: 8, stiffness: 200 }); }}
                 onPressOut={() => { cardScale.value = withSpring(1, { damping: 8, stiffness: 200 }); }}
                 onPress={() => {
-                  router.push("/create/video");
+                  // FIXED - not to /create/video anymore, to Media Picker -> Home
+                  router.push({ pathname: "/create/media-picker", params: { type: option.type } });
                 }}
               >
                 <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
