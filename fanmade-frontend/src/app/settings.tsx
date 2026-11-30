@@ -1,120 +1,78 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { LANGUAGES, useLanguage } from "../lib/language";
 
 type Profile = { name: string; uid: string; avatarUri: string };
 
-const LANGUAGES = ["English (US)", "English (UK)", "French", "Spanish", "Japanese"];
-
 export default function SettingsScreen() {
   const router = useRouter();
+  const { t, code, setLanguage, label } = useLanguage();
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [profile, setProfile] = useState<Profile>({ name: "Your Name", uid: "000000", avatarUri: "" });
-  const [language, setLanguage] = useState("English (US)");
   const [notifOn, setNotifOn] = useState(true);
+  const [showLang, setShowLang] = useState(false);
 
   async function loadSettings() {
-    setLoading(true);
-    setLoadError(false);
+    setLoading(true); setLoadError(false);
     try {
-      // Load real saved data - max 2.5s, then show saved page
       const timeout = new Promise((res) => setTimeout(res, 2500));
       const load = (async () => {
         const savedProfile = await AsyncStorage.getItem("loopa_profile");
-        const savedLang = await AsyncStorage.getItem("loopa_language");
         const savedNotif = await AsyncStorage.getItem("loopa_notifications");
         if (savedProfile) setProfile(JSON.parse(savedProfile));
-        if (savedLang) setLanguage(savedLang);
         if (savedNotif !== null) setNotifOn(savedNotif === "1");
       })();
       await Promise.race([load, timeout]);
-    } catch {
-      setLoadError(true);
-    }
+    } catch { setLoadError(true); }
     setLoading(false);
   }
-
-  useEffect(() => {
-    loadSettings();
-  }, []);
-
-  async function changeLanguage() {
-    const i = LANGUAGES.indexOf(language);
-    const next = LANGUAGES[(i + 1) % LANGUAGES.length];
-    setLanguage(next);
-    await AsyncStorage.setItem("loopa_language", next);
-  }
+  useEffect(() => { loadSettings(); }, []);
 
   async function toggleNotif() {
     const next = !notifOn;
     setNotifOn(next);
     await AsyncStorage.setItem("loopa_notifications", next ? "1" : "0");
   }
-
   async function onLogout() {
-    Alert.alert("Log out", "Log out of Loopa?", [
+    Alert.alert(t("logout"), "Log out of Loopa?", [
       { text: "Cancel", style: "cancel" },
-      {
-        text: "Log out",
-        onPress: async () => {
-          await AsyncStorage.removeItem("loopa_profile");
-          router.replace("/login");
-        },
-      },
+      { text: t("logout"), onPress: async () => { await AsyncStorage.removeItem("loopa_profile"); router.replace("/login"); } },
     ]);
   }
-
   async function onDelete() {
-    Alert.alert("Delete Account", "Delete your Loopa account? This cannot be undone.", [
+    Alert.alert(t("delete"), "Delete your Loopa account? This cannot be undone.", [
       { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: async () => {
-          await AsyncStorage.clear();
-          router.replace("/login");
-        },
-      },
+      { text: t("delete"), style: "destructive", onPress: async () => { await AsyncStorage.clear(); router.replace("/login"); } },
     ]);
   }
 
-  // Loading screen - just grey L on black, nothing else
   if (loading) {
     return (
-      <SafeAreaView style={styles.loadingContainer}>
-        <Text style={styles.bigL}>L</Text>
-      </SafeAreaView>
+      <SafeAreaView style={styles.loadingContainer}><Text style={styles.bigL}>L</Text></SafeAreaView>
     );
   }
 
   return (
     <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-        <Pressable onPress={() => router.back()}>
-          <Text style={styles.back}>‹ Back</Text>
-        </Pressable>
-
-        <Text style={styles.title}>Settings</Text>
+        <Pressable onPress={() => router.back()}><Text style={styles.back}>{t("back")}</Text></Pressable>
+        <Text style={styles.title}>{t("settings")}</Text>
 
         {loadError && (
           <Pressable style={styles.offlineBar} onPress={loadSettings}>
-            <Text style={styles.offlineText}>Offline - showing saved page • Tap to Retry</Text>
+            <Text style={styles.offlineText}>{t("offline")}</Text>
           </Pressable>
         )}
 
-        {/* Real profile - loads from storage */}
-        <Pressable style={styles.profileCard} onPress={() => router.push("/profile")}>
+        <Pressable style={styles.profileCard} onPress={() => router.push("/account")}>
           <View style={styles.avatarRing}>
-            {profile.avatarUri ? (
-              <Image source={{ uri: profile.avatarUri }} style={styles.avatarImg} />
-            ) : (
-              <View style={styles.avatar}>
-                <MaterialCommunityIcons name="account" size={32} color="#FFFFFF" />
-              </View>
+            {profile.avatarUri ? <Image source={{ uri: profile.avatarUri }} style={styles.avatarImg} /> : (
+              <View style={styles.avatar}><MaterialCommunityIcons name="account" size={32} color="#FFFFFF" /></View>
             )}
           </View>
           <View style={styles.profileInfo}>
@@ -124,52 +82,73 @@ export default function SettingsScreen() {
           <MaterialCommunityIcons name="check-decagram" size={22} color="#FFFFFF" />
         </Pressable>
 
+        {/* Account - wired */}
         <Pressable style={styles.row} onPress={() => router.push("/account")}>
           <View style={styles.rowIcon}><MaterialCommunityIcons name="account-outline" size={20} color="#000000" /></View>
-          <Text style={styles.rowText}>Account</Text>
+          <Text style={styles.rowText}>{t("account")}</Text>
           <Text style={styles.chevron}>›</Text>
         </Pressable>
 
-        <Pressable style={styles.row} onPress={changeLanguage}>
+        {/* Language - WIRED, really changes text */}
+        <Pressable style={styles.row} onPress={() => setShowLang(true)}>
           <View style={styles.rowIcon}><MaterialCommunityIcons name="translate" size={20} color="#000000" /></View>
-          <Text style={styles.rowText}>Language</Text>
-          <Text style={styles.rowValue}>{language}</Text>
+          <Text style={styles.rowText}>{t("language")}</Text>
+          <Text style={styles.rowValue}>{label}</Text>
           <Text style={styles.chevron}>›</Text>
         </Pressable>
 
+        {/* Security & Privacy - wired */}
         <Pressable style={styles.row} onPress={() => router.push("/privacy")}>
           <View style={styles.rowIcon}><MaterialCommunityIcons name="shield-check-outline" size={20} color="#000000" /></View>
-          <Text style={styles.rowText}>Security & Privacy</Text>
+          <Text style={styles.rowText}>{t("security")}</Text>
           <Text style={styles.chevron}>›</Text>
         </Pressable>
 
+        {/* Notification - wired toggle */}
         <Pressable style={styles.row} onPress={toggleNotif}>
           <View style={styles.rowIcon}><MaterialCommunityIcons name="bell-outline" size={20} color="#000000" /></View>
-          <Text style={styles.rowText}>Notification</Text>
-          <Text style={styles.rowValue}>{notifOn ? "On" : "Off"}</Text>
-          <View style={[styles.toggle, notifOn && styles.toggleOn]}>
-            <View style={[styles.toggleDot, notifOn && styles.toggleDotOn]} />
-          </View>
+          <Text style={styles.rowText}>{t("notification")}</Text>
+          <Text style={styles.rowValue}>{notifOn ? t("on") : t("off")}</Text>
+          <View style={[styles.toggle, notifOn && styles.toggleOn]}><View style={[styles.toggleDot, notifOn && styles.toggleDotOn]} /></View>
         </Pressable>
 
+        {/* Help - wired */}
         <Pressable style={styles.row} onPress={() => router.push("/help")}>
           <View style={styles.rowIcon}><MaterialCommunityIcons name="help-circle-outline" size={20} color="#000000" /></View>
-          <Text style={styles.rowText}>Help & Support</Text>
+          <Text style={styles.rowText}>{t("help")}</Text>
           <Text style={styles.chevron}>›</Text>
         </Pressable>
 
+        {/* Log out - wired */}
         <Pressable style={styles.row} onPress={onLogout}>
           <View style={styles.rowIcon}><MaterialCommunityIcons name="logout" size={20} color="#000000" /></View>
-          <Text style={styles.rowText}>Log out</Text>
+          <Text style={styles.rowText}>{t("logout")}</Text>
           <Text style={styles.chevron}>›</Text>
         </Pressable>
 
+        {/* Delete - wired */}
         <Pressable style={styles.deleteRow} onPress={onDelete}>
           <View style={styles.rowIcon}><MaterialCommunityIcons name="delete-outline" size={20} color="#000000" /></View>
-          <Text style={styles.rowText}>Delete Account</Text>
+          <Text style={styles.rowText}>{t("delete")}</Text>
           <Text style={styles.chevron}>›</Text>
         </Pressable>
       </ScrollView>
+
+      {/* Language Picker - real picker */}
+      <Modal visible={showLang} transparent animationType="slide">
+        <View style={styles.modalBg}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>{t("language")}</Text>
+            {LANGUAGES.map((l) => (
+              <Pressable key={l.code} style={styles.langRow} onPress={async () => { await setLanguage(l.code); setShowLang(false); }}>
+                <Text style={styles.langText}>{l.label}</Text>
+                {code === l.code && <Text style={styles.check}>✓</Text>}
+              </Pressable>
+            ))}
+            <Pressable style={styles.closeBtn} onPress={() => setShowLang(false)}><Text style={styles.closeText}>Close</Text></Pressable>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -200,4 +179,12 @@ const styles = StyleSheet.create({
   toggleOn: { backgroundColor: "#FFFFFF" },
   toggleDot: { width: 22, height: 22, borderRadius: 11, backgroundColor: "#AAAAAA" },
   toggleDotOn: { backgroundColor: "#000000", alignSelf: "flex-end" },
+  modalBg: { flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "flex-end" },
+  modalCard: { backgroundColor: "#111111", borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 30, borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
+  modalTitle: { color: "#FFFFFF", fontSize: 18, fontWeight: "900", marginBottom: 14 },
+  langRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.10)" },
+  langText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
+  check: { color: "#FFFFFF", fontSize: 18, fontWeight: "900" },
+  closeBtn: { marginTop: 16, backgroundColor: "#FFFFFF", borderRadius: 14, padding: 14, alignItems: "center" },
+  closeText: { color: "#000000", fontSize: 14, fontWeight: "900" },
 });
