@@ -1,9 +1,9 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
+import * as MediaLibrary from "expo-media-library";
 import { Video } from "expo-av";
 
 const FILTERS = ["Normal", "Black & White", "Warm", "Cool"];
@@ -14,42 +14,51 @@ export default function CreateTab() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  // STEP 1 — Real video selector, no mock gallery
-  const [videoUri, setVideoUri] = useState<string | null>(null);
+  // LOOPA OWN GALLERY — not phone picker
+  const [gallery, setGallery] = useState<MediaLibrary.Asset[]>([]);
+  const [hasPermission, setHasPermission] = useState<boolean | null>(null);
 
-  // STEP 2 — 3 things before uploading: Filter / Music / Text + Effect
+  // STEP 1 — Selected video from Loopa Gallery
+  const [videoUri, setVideoUri] = useState<string | null>(null);
+  const [videoName, setVideoName] = useState("");
+
+  // STEP 2 — Filter / Music / Text + Effect
   const [filter, setFilter] = useState("Normal");
   const [music, setMusic] = useState("No music");
   const [overlayText, setOverlayText] = useState("");
   const [effect, setEffect] = useState("None");
 
-  // STEP 3 — Description / Hashtag / Tag / Post
+  // STEP 3 — Post
   const [desc, setDesc] = useState("");
   const [hashtag, setHashtag] = useState("");
   const [tagged, setTagged] = useState("");
   const [posting, setPosting] = useState(false);
 
-  async function pickVideo() {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Videos,
-      allowsEditing: true,
-      quality: 1,
-    });
-    if (!result.canceled) {
-      setVideoUri(result.assets[0].uri);
+  async function loadLoopaGallery() {
+    const { status } = await MediaLibrary.requestPermissionsAsync();
+    setHasPermission(status === "granted");
+    if (status === "granted") {
+      const res = await MediaLibrary.getAssetsAsync({
+        mediaType: "video",
+        first: 60,
+        sortBy: ["creationTime"],
+      });
+      setGallery(res.assets);
     }
   }
+
+  useEffect(() => {
+    loadLoopaGallery();
+  }, []);
 
   function nextFilter() {
     const i = FILTERS.indexOf(filter);
     setFilter(FILTERS[(i + 1) % FILTERS.length]);
   }
-
   function nextMusic() {
     const i = MUSICS.indexOf(music);
     setMusic(MUSICS[(i + 1) % MUSICS.length]);
   }
-
   function nextEffect() {
     const i = EFFECTS.indexOf(effect);
     setEffect(EFFECTS[(i + 1) % EFFECTS.length]);
@@ -64,14 +73,14 @@ export default function CreateTab() {
 
   function onPost() {
     if (!videoUri) {
-      Alert.alert("Select video first", "Pick a video before you post.");
+      Alert.alert("Select video first", "Pick a video from Loopa Gallery.");
       return;
     }
     setPosting(true);
-    // TODO: upload videoUri + filter + music + overlayText + effect + desc + hashtag to backend / R2 here.
+    // TODO: upload videoUri + filter + music + overlayText + effect + desc + hashtag to backend / R2
     setTimeout(() => {
       setPosting(false);
-      Alert.alert("Posted", `Video posted with Filter: ${filter}, Music: ${music}, Effect: ${effect}`);
+      Alert.alert("Posted", `Posted ${videoName} with ${filter} / ${music} / ${effect}`);
       router.push("/(tabs)");
     }, 800);
   }
@@ -89,19 +98,50 @@ export default function CreateTab() {
           </TouchableOpacity>
         </View>
 
-        {/* STEP 1 — VIDEO SELECTOR FIRST */}
-        {!videoUri ? (
-          <View style={styles.selectWrap}>
-            <Text style={styles.stepTitle}>1. Select video first</Text>
-            <TouchableOpacity style={styles.selectBtn} activeOpacity={0.8} onPress={pickVideo}>
-              <MaterialCommunityIcons name="video-plus-outline" size={28} color="#000000" />
-              <Text style={styles.selectBtnText}>Select Video</Text>
+        {/* STEP 1 — LOOPA GALLERY SELECTOR */}
+        <Text style={styles.stepTitle}>1. Loopa Gallery — pick video</Text>
+
+        {hasPermission === false ? (
+          <View style={styles.permissionWrap}>
+            <Text style={styles.permissionText}>Loopa needs access to show your videos in Loopa Gallery.</Text>
+            <TouchableOpacity style={styles.allowBtn} onPress={loadLoopaGallery}>
+              <Text style={styles.allowBtnText}>Allow</Text>
             </TouchableOpacity>
-            <Text style={styles.selectHint}>Pick a real video from your phone. No fake videos.</Text>
+          </View>
+        ) : gallery.length === 0 ? (
+          <View style={styles.emptyGallery}>
+            <MaterialCommunityIcons name="video-off-outline" size={30} color="#AAAAAA" />
+            <Text style={styles.emptyText}>No videos in Loopa Gallery yet</Text>
+            <TouchableOpacity style={styles.refreshBtn} onPress={loadLoopaGallery}>
+              <Text style={styles.refreshText}>Refresh Gallery</Text>
+            </TouchableOpacity>
           </View>
         ) : (
+          <View style={styles.gallery}>
+            {gallery.map((item) => (
+              <TouchableOpacity
+                key={item.id}
+                style={[styles.galleryItem, videoUri === item.uri && styles.galleryItemActive]}
+                onPress={() => {
+                  setVideoUri(item.uri);
+                  setVideoName(item.filename);
+                }}
+              >
+                <MaterialCommunityIcons name="play" size={22} color={videoUri === item.uri ? "#000000" : "#FFFFFF"} />
+                <Text style={[styles.galleryText, videoUri === item.uri && styles.galleryTextActive]} numberOfLines={1}>
+                  {item.filename}
+                </Text>
+                <Text style={[styles.galleryDur, videoUri === item.uri && styles.galleryTextActive]}>
+                  {Math.round(item.duration)}s
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
+        {/* PREVIEW — only after you pick from Loopa Gallery */}
+        {videoUri && (
           <>
-            {/* Real Preview */}
             <View style={styles.preview}>
               <Video source={{ uri: videoUri }} style={styles.video} shouldPlay isLooping useNativeControls resizeMode="cover" />
               <View style={[styles.filterOverlay, { backgroundColor: filterOverlayColor() }]} pointerEvents="none" />
@@ -109,50 +149,45 @@ export default function CreateTab() {
               <View style={styles.previewInfo}>
                 <Text style={styles.previewInfoText}>{filter} • {music} • {effect}</Text>
               </View>
-              <TouchableOpacity style={styles.changeBtn} onPress={pickVideo}>
-                <Text style={styles.changeBtnText}>Change Video</Text>
-              </TouchableOpacity>
             </View>
 
             {/* STEP 2 — 3 THINGS BEFORE UPLOADING */}
             <Text style={styles.sectionTitle}>2. Add before uploading</Text>
-
             <View style={styles.toolsRow}>
-              <TouchableOpacity style={[styles.toolChip, styles.toolChipActive]} onPress={nextFilter}>
-                <Text style={[styles.toolText, styles.toolTextActive]}>Filter: {filter}</Text>
+              <TouchableOpacity style={styles.toolChipActive} onPress={nextFilter}>
+                <Text style={styles.toolTextActive}>Filter: {filter}</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.toolChip, styles.toolChipActive]} onPress={nextMusic}>
-                <Text style={[styles.toolText, styles.toolTextActive]}>Music: {music}</Text>
+              <TouchableOpacity style={styles.toolChipActive} onPress={nextMusic}>
+                <Text style={styles.toolTextActive}>Music: {music}</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.toolChip, styles.toolChipActive]} onPress={nextEffect}>
-                <Text style={[styles.toolText, styles.toolTextActive]}>Effect: {effect}</Text>
+              <TouchableOpacity style={styles.toolChipActive} onPress={nextEffect}>
+                <Text style={styles.toolTextActive}>Effect: {effect}</Text>
               </TouchableOpacity>
             </View>
 
             <Text style={styles.label}>Text on video</Text>
             <TextInput value={overlayText} onChangeText={setOverlayText} placeholder="Add text on video..." placeholderTextColor="#AAAAAA" style={styles.input} />
 
-            <TouchableOpacity style={styles.famiBtn} activeOpacity={0.8} onPress={() => setDesc(desc || "My new Loop on Loopa")}>
+            <TouchableOpacity style={styles.famiBtn} onPress={() => setDesc(desc || "My new Loop on Loopa")}>
               <MaterialCommunityIcons name="sparkles" size={18} color="#000000" />
               <Text style={styles.famiBtnText}>Edit with Fami</Text>
             </TouchableOpacity>
 
-            {/* STEP 3 — DESCRIPTION + POST */}
+            {/* STEP 3 */}
             <Text style={styles.sectionTitle}>3. Description and hashtag</Text>
-            <TextInput value={desc} onChangeText={setDesc} placeholder="Description — Tap to preview" placeholderTextColor="#AAAAAA" style={styles.input} />
+            <TextInput value={desc} onChangeText={setDesc} placeholder="Description" placeholderTextColor="#AAAAAA" style={styles.input} />
             <TextInput value={hashtag} onChangeText={setHashtag} placeholder="#hashtag" placeholderTextColor="#AAAAAA" style={styles.input} />
-
             <Text style={styles.label}>Tag someone</Text>
             <TextInput value={tagged} onChangeText={setTagged} placeholder="@username" placeholderTextColor="#AAAAAA" style={styles.input} />
 
-            <TouchableOpacity style={styles.famiCard} activeOpacity={0.8} onPress={() => setDesc("My new Loop on Loopa" + (hashtag ? " " + hashtag : ""))}>
+            <TouchableOpacity style={styles.famiCard} onPress={() => setDesc("My new Loop on Loopa" + (hashtag ? " " + hashtag : ""))}>
               <MaterialCommunityIcons name="sparkles" size={18} color="#FFFFFF" />
               <Text style={styles.famiCardText}>Fami auto caption</Text>
             </TouchableOpacity>
 
             <Text style={styles.hashtagList}>Hashtag: {hashtag || "#loopa"}</Text>
 
-            <TouchableOpacity style={styles.postBtn} activeOpacity={0.8} onPress={onPost} disabled={posting}>
+            <TouchableOpacity style={styles.postBtn} onPress={onPost} disabled={posting}>
               <Text style={styles.postBtnText}>{posting ? "Posting..." : "Post"}</Text>
             </TouchableOpacity>
           </>
@@ -169,26 +204,32 @@ const styles = StyleSheet.create({
   back: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
   title: { color: "#FFFFFF", fontSize: 20, fontWeight: "900" },
   next: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
-  selectWrap: { alignItems: "center", marginTop: 30 },
-  stepTitle: { color: "#FFFFFF", fontSize: 18, fontWeight: "900", marginBottom: 16 },
-  selectBtn: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#FFFFFF", borderRadius: 999, paddingHorizontal: 24, paddingVertical: 16 },
-  selectBtnText: { color: "#000000", fontSize: 15, fontWeight: "900" },
-  selectHint: { color: "#AAAAAA", fontSize: 12, marginTop: 12, textAlign: "center" },
-  preview: { height: 320, borderRadius: 22, overflow: "hidden", backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
+  stepTitle: { color: "#FFFFFF", fontSize: 16, fontWeight: "900", marginBottom: 12 },
+  gallery: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  galleryItem: { width: "31%", height: 92, borderRadius: 14, alignItems: "center", justifyContent: "center", padding: 6, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)" },
+  galleryItemActive: { backgroundColor: "#FFFFFF" },
+  galleryText: { color: "#FFFFFF", fontSize: 10, fontWeight: "700", textAlign: "center", marginTop: 4 },
+  galleryTextActive: { color: "#000000" },
+  galleryDur: { color: "#AAAAAA", fontSize: 10, marginTop: 2 },
+  permissionWrap: { alignItems: "center", padding: 20, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: "rgba(255,255,255,0.15)" },
+  permissionText: { color: "#FFFFFF", fontSize: 13, textAlign: "center" },
+  allowBtn: { backgroundColor: "#FFFFFF", paddingHorizontal: 20, paddingVertical: 10, borderRadius: 999, marginTop: 12 },
+  allowBtnText: { color: "#000000", fontSize: 13, fontWeight: "900" },
+  emptyGallery: { alignItems: "center", padding: 20, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: "rgba(255,255,255,0.15)" },
+  emptyText: { color: "#AAAAAA", fontSize: 12, marginTop: 8 },
+  refreshBtn: { backgroundColor: "#FFFFFF", paddingHorizontal: 16, paddingVertical: 9, borderRadius: 999, marginTop: 12 },
+  refreshText: { color: "#000000", fontSize: 12, fontWeight: "800" },
+  preview: { height: 320, borderRadius: 22, overflow: "hidden", backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", marginTop: 16 },
   video: { width: "100%", height: "100%" },
   filterOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   overlayText: { position: "absolute", top: 40, left: 0, right: 0, textAlign: "center", color: "#FFFFFF", fontSize: 22, fontWeight: "900", textShadowColor: "#000000", textShadowRadius: 8 },
   previewInfo: { position: "absolute", bottom: 10, left: 10, backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
   previewInfoText: { color: "#FFFFFF", fontSize: 11, fontWeight: "700" },
-  changeBtn: { position: "absolute", top: 10, right: 10, backgroundColor: "#FFFFFF", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999 },
-  changeBtnText: { color: "#000000", fontSize: 12, fontWeight: "800" },
   famiBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#FFFFFF", borderRadius: 999, paddingVertical: 12, marginTop: 14 },
   famiBtnText: { color: "#000000", fontSize: 14, fontWeight: "800" },
-  toolsRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
-  toolChip: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)" },
-  toolChipActive: { backgroundColor: "#FFFFFF" },
-  toolText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
-  toolTextActive: { color: "#000000" },
+  toolsRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  toolChipActive: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 999, backgroundColor: "#FFFFFF" },
+  toolTextActive: { color: "#000000", fontSize: 12, fontWeight: "700" },
   sectionTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "800", marginTop: 18, marginBottom: 10 },
   label: { color: "#FFFFFF", fontSize: 13, fontWeight: "700", marginTop: 12, marginBottom: 8 },
   input: { backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, color: "#FFFFFF", fontSize: 14, marginBottom: 10 },
