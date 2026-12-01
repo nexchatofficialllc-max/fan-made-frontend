@@ -2,7 +2,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter, useFocusEffect } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Image, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { BlurView } from "expo-blur";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import CommentsSheet from "../../components/CommentsSheet";
@@ -43,7 +43,7 @@ function isImageUri(uri: string) {
   return u.endsWith(".jpg") || u.endsWith(".jpeg") || u.endsWith(".png") || u.endsWith(".webp") || u.endsWith(".heic") || u.endsWith(".gif") || u.includes(".jpg") || u.includes(".jpeg") || u.includes(".png") || u.includes(".webp") || u.includes("image-") || u.includes("image");
 }
 
-function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLike, onComment, onShare, onSave, bottomOffset }: any) {
+function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLike, onComment, onShare, onSave, onOpenProfile, bottomOffset }: any) {
   const { t } = useLanguage();
   const { height } = useWindowDimensions();
   const isImage = item.type === "image" || isImageUri(item.uri);
@@ -52,8 +52,14 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
   const [showSound, setShowSound] = useState(false);
   const [seekFlash, setSeekFlash] = useState<null | "back" | "forward">(null);
   const [showPauseIcon, setShowPauseIcon] = useState(false);
+  const [showHeart, setShowHeart] = useState(false);
   const flashTimer = useRef<any>(null);
   const pauseTimer = useRef<any>(null);
+  const heartTimer = useRef<any>(null);
+  const lastCenterTap = useRef(0);
+  const centerTimer = useRef<any>(null);
+  const lastSideTap = useRef(0);
+  const sideTimer = useRef<any>(null);
 
   const player = useVideoPlayer(!isImage ? item.uri : "", (p: any) => {
     p.loop = true;
@@ -70,7 +76,7 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
     try { player.muted = muted; } catch {}
   }, [muted, player]);
 
-  function seekBy(delta: number) {
+  function doSeek(delta: number) {
     if (isImage) return;
     try {
       if (typeof (player as any).seekBy === "function") (player as any).seekBy(delta);
@@ -83,7 +89,7 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
     flashTimer.current = setTimeout(() => setSeekFlash(null), 600);
   }
 
-  function togglePause() {
+  function doPauseToggle() {
     if (isImage) return;
     const next = !paused;
     setPaused(next);
@@ -93,17 +99,65 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
     pauseTimer.current = setTimeout(() => setShowPauseIcon(false), 800);
   }
 
+  function doLikeHeart() {
+    if (!isLiked) onLike();
+    setShowHeart(true);
+    if (heartTimer.current) clearTimeout(heartTimer.current);
+    heartTimer.current = setTimeout(() => setShowHeart(false), 900);
+  }
+
+  function handleCenterTap() {
+    const now = Date.now();
+    if (now - lastCenterTap.current < 300) {
+      if (centerTimer.current) clearTimeout(centerTimer.current);
+      lastCenterTap.current = 0;
+      doLikeHeart();
+      return;
+    }
+    lastCenterTap.current = now;
+    if (centerTimer.current) clearTimeout(centerTimer.current);
+    centerTimer.current = setTimeout(() => { doPauseToggle(); lastCenterTap.current = 0; }, 300);
+  }
+
+  function handleSideTap(delta: number) {
+    const now = Date.now();
+    if (now - lastSideTap.current < 300) {
+      if (sideTimer.current) clearTimeout(sideTimer.current);
+      lastSideTap.current = 0;
+      doSeek(delta * 2);
+      return;
+    }
+    lastSideTap.current = now;
+    if (sideTimer.current) clearTimeout(sideTimer.current);
+    sideTimer.current = setTimeout(() => { doSeek(delta); lastSideTap.current = 0; }, 300);
+  }
+
+  function handleLongPress() {
+    const next = !muted;
+    setMuted(next);
+    try { player.muted = next; } catch {}
+  }
+
   function toggleMute() {
     const next = !muted;
     setMuted(next);
     try { player.muted = next; } catch {}
   }
 
+  const panResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 25 && Math.abs(g.dy) < 30,
+      onPanResponderRelease: (_, g) => {
+        if (g.dx > 80 && onOpenProfile) onOpenProfile(item.creator);
+      },
+    })
+  ).current;
+
   const musicLabel = item.music && item.music !== "" ? item.music : "Original Sound";
   const soundText = musicLabel === "Original Sound" ? "♪ Original Sound" : `♫ ${musicLabel} • Loopa`;
   const likeCount = item.likes + (isLiked ? 1 : 0);
   return (
-    <View style={[styles.videoPage, { height }]}>
+    <View style={[styles.videoPage, { height }]} {...panResponder.panHandlers}>
       {isImage ? (
         <Image source={{ uri: item.uri }} style={StyleSheet.absoluteFill} resizeMode="contain" />
       ) : (
@@ -111,9 +165,9 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
       )}
       <View style={styles.darkOverlay} />
       <View style={styles.tapZones}>
-        <Pressable style={styles.tapSide} onPress={() => seekBy(-10)} />
-        <Pressable style={styles.tapCenter} onPress={togglePause} />
-        <Pressable style={styles.tapSide} onPress={() => seekBy(10)} />
+        <Pressable style={styles.tapSide} onPress={() => handleSideTap(-10)} />
+        <Pressable style={styles.tapCenter} onPress={handleCenterTap} onLongPress={handleLongPress} delayLongPress={500} />
+        <Pressable style={styles.tapSide} onPress={() => handleSideTap(10)} />
       </View>
       {seekFlash === "back" && (
         <View style={[styles.seekFlash, styles.seekLeft]}><Text style={styles.seekText}>◀◀ 10s</Text></View>
@@ -124,6 +178,11 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
       {showPauseIcon && (
         <View style={styles.pauseOverlay}>
           <MaterialCommunityIcons name={paused ? "play" : "pause"} size={56} color="#FFFFFF" />
+        </View>
+      )}
+      {showHeart && (
+        <View style={styles.heartOverlay} pointerEvents="none">
+          <MaterialCommunityIcons name="heart" size={96} color="#FFFFFF" />
         </View>
       )}
       <Pressable style={[styles.soundBar, { bottom: 152 + bottomOffset }]} onPress={() => setShowSound((s) => !s)}>
@@ -140,20 +199,24 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
           </Pressable>
         </View>
       )}
-      <View style={[styles.videoInfo, { bottom: 82 + bottomOffset }]} pointerEvents="none">
-        <Text style={styles.creator}>@{item.creator}</Text>
+      <View style={[styles.videoInfo, { bottom: 82 + bottomOffset }]} pointerEvents="box-none">
+        <View style={styles.creatorRow}>
+          <Pressable onPress={() => onOpenProfile && onOpenProfile(item.creator)}>
+            <Text style={styles.creator}>@{item.creator}</Text>
+          </Pressable>
+          <Pressable style={[styles.fanBtn, isFollowed && styles.fanBtnDone]} onPress={() => onFollow(item.creator)}>
+            <Text style={[styles.fanBtnText, isFollowed && styles.fanBtnTextDone]}>{isFollowed ? "Following ✓" : "Fan"}</Text>
+          </Pressable>
+        </View>
         <Text style={styles.title}>{item.title}</Text>
         <Text style={styles.description}>{item.description}</Text>
       </View>
       <View style={[styles.actions, { bottom: 88 + bottomOffset }]}>
-        <View style={styles.avatarWrap}>
+        <Pressable style={styles.avatarWrap} onPress={() => onOpenProfile && onOpenProfile(item.creator)}>
           <View style={styles.avatarCircle}>
             <Text style={styles.avatarLetter}>{(item.creator || "L").slice(0, 1).toUpperCase()}</Text>
           </View>
-          <Pressable style={[styles.followBtn, isFollowed && styles.followBtnDone]} onPress={() => onFollow(item.creator)}>
-            <Text style={[styles.followBtnText, isFollowed && styles.followBtnTextDone]}>{isFollowed ? "✓" : "+"}</Text>
-          </Pressable>
-        </View>
+        </Pressable>
         <Pressable style={styles.actionButton} onPress={onLike}>
           <View style={[styles.glassAction, isLiked && styles.glassActionActive]}>
             <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
@@ -243,13 +306,6 @@ export default function HomeScreen() {
     }, [loadVideos])
   );
 
-  const onViewableItemsChanged = React.useRef(({ viewableItems }: any) => {
-    const firstVisible = viewableItems[0];
-    if (firstVisible?.index != null) setActiveIndex(firstVisible.index);
-  }).current;
-
-  const viewabilityConfig = React.useRef({ itemVisiblePercentThreshold: 70 }).current;
-
   async function handleSave(id: string) {
     try {
       const r = await toggleSave(id, currentUserId);
@@ -261,6 +317,12 @@ export default function HomeScreen() {
 
   function handleFollow(creator: string) {
     setFollowedCreators((p) => (p.includes(creator) ? p.filter((c) => c !== creator) : [...p, creator]));
+  }
+
+  function onScroll(e: any) {
+    const y = e.nativeEvent.contentOffset.y;
+    const idx = Math.round(y / height);
+    if (idx !== activeIndex) setActiveIndex(idx);
   }
 
   const shownVideos = activeTab === "following" ? videos.filter((v) => followedCreators.includes(v.creator)) : videos;
@@ -277,14 +339,20 @@ export default function HomeScreen() {
       {shownVideos.length === 0 ? (
         <View style={styles.emptyWrap}>
           <Text style={styles.emptyTitle}>{activeTab === "following" ? "No followed creators yet" : tr(t, "noVideosYet", "No videos yet")}</Text>
-          <Text style={styles.emptyText}>{activeTab === "following" ? "Tap + on a creator's avatar to follow them. Then you will see only people you follow here." : tr(t, "uploadFirstVideo", "Upload your first video to Loopa.")}</Text>
+          <Text style={styles.emptyText}>{activeTab === "following" ? "Tap Fan next to a creator's name. Then you will see only people you follow here." : tr(t, "uploadFirstVideo", "Upload your first video to Loopa.")}</Text>
         </View>
       ) : (
-        <FlatList
-          data={shownVideos}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item, index }) => (
+        <ScrollView
+          pagingEnabled
+          snapToInterval={height}
+          decelerationRate="fast"
+          showsVerticalScrollIndicator={false}
+          onScroll={onScroll}
+          scrollEventThrottle={100}
+        >
+          {shownVideos.map((item, index) => (
             <FeedVideo
+              key={item.id}
               item={item}
               active={index === activeIndex}
               isLiked={likedIds.includes(item.id)}
@@ -295,27 +363,21 @@ export default function HomeScreen() {
               onComment={() => setCommentsFor(item.id)}
               onShare={() => setShareFor(item)}
               onSave={() => handleSave(item.id)}
+              onOpenProfile={(creator: string) => router.push({ pathname: "/profile/[creator]", params: { creator } })}
               bottomOffset={insets.bottom}
             />
-          )}
-          pagingEnabled
-          snapToInterval={height}
-          decelerationRate="fast"
-          showsVerticalScrollIndicator={false}
-          onViewableItemsChanged={onViewableItemsChanged}
-          viewabilityConfig={viewabilityConfig}
-          getItemLayout={(_, index) => ({ length: height, offset: height * index, index })}
-        />
+          ))}
+        </ScrollView>
       )}
 
       <SafeAreaView pointerEvents="box-none" style={styles.uiLayer} edges={["top"]}>
         <View style={styles.topBar}>
           <View style={styles.topTabs}>
-            <Pressable onPress={() => setActiveTab("following")}>
+            <Pressable onPress={() => { setActiveTab("following"); setActiveIndex(0); }}>
               <Text style={[styles.topTabText, activeTab === "following" && styles.topTabTextActive]}>Following</Text>
               {activeTab === "following" && <View style={styles.topTabUnderline} />}
             </Pressable>
-            <Pressable onPress={() => setActiveTab("loopa")}>
+            <Pressable onPress={() => { setActiveTab("loopa"); setActiveIndex(0); }}>
               <Text style={[styles.topTabText, activeTab === "loopa" && styles.topTabTextActive]}>Loopa</Text>
               {activeTab === "loopa" && <View style={styles.topTabUnderline} />}
             </Pressable>
@@ -344,7 +406,12 @@ const styles = StyleSheet.create({
   topTabUnderline: { height: 3, backgroundColor: "#FFFFFF", borderRadius: 2, marginTop: 4, marginHorizontal: 6 },
   searchButton: { width: 42, height: 42, alignItems: "center", justifyContent: "center", overflow: "hidden", backgroundColor: "rgba(0,0,0,0.35)", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", borderRadius: 15 },
   videoInfo: { position: "absolute", left: 18, right: 90, bottom: 105 },
-  creator: { color: "#FFFFFF", fontSize: 16, fontWeight: "800", marginBottom: 8 },
+  creatorRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 },
+  creator: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
+  fanBtn: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#FFFFFF" },
+  fanBtnDone: { backgroundColor: "rgba(0,0,0,0.45)", borderColor: "rgba(255,255,255,0.60)" },
+  fanBtnText: { color: "#000000", fontSize: 11, fontWeight: "900" },
+  fanBtnTextDone: { color: "#FFFFFF" },
   title: { color: "#FFFFFF", fontSize: 20, fontWeight: "900", marginBottom: 6 },
   description: { color: "rgba(255,255,255,0.82)", fontSize: 13 },
   actions: { position: "absolute", right: 8, bottom: 120, alignItems: "center", gap: 10 },
@@ -365,6 +432,7 @@ const styles = StyleSheet.create({
   seekRight: { right: 24 },
   seekText: { color: "#FFFFFF", fontSize: 14, fontWeight: "900" },
   pauseOverlay: { position: "absolute", top: "42%", alignSelf: "center", width: 88, height: 88, borderRadius: 44, backgroundColor: "rgba(0,0,0,0.45)", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)" },
+  heartOverlay: { position: "absolute", top: "38%", alignSelf: "center", width: 120, height: 120, alignItems: "center", justifyContent: "center" },
   soundBar: { position: "absolute", left: 18, right: 90, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.45)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
   soundBarText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700", flex: 1 },
   soundPanel: { position: "absolute", left: 18, right: 90, padding: 14, borderRadius: 18, backgroundColor: "rgba(0,0,0,0.75)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
@@ -375,9 +443,5 @@ const styles = StyleSheet.create({
   avatarWrap: { alignItems: "center", marginBottom: 2 },
   avatarCircle: { width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(255,255,255,0.18)", borderWidth: 1.5, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
   avatarLetter: { color: "#FFFFFF", fontSize: 20, fontWeight: "900" },
-  followBtn: { marginTop: -10, width: 20, height: 20, borderRadius: 10, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#000000" },
-  followBtnDone: { backgroundColor: "#000000", borderColor: "#FFFFFF" },
-  followBtnText: { color: "#000000", fontSize: 13, fontWeight: "900", lineHeight: 16 },
-  followBtnTextDone: { color: "#FFFFFF" },
   musicDisc: { width: 38, height: 38, borderRadius: 19, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.40)", backgroundColor: "rgba(0,0,0,0.45)" },
 });
