@@ -34,7 +34,6 @@ const FALLBACK_MUSIC: LoopaTrack[] = [
   { id: "loopa-beat", title: "Loopa Beat", artist: "Loopa", url: `${WORKER}/music/loopa-beat` },
   { id: "loopa-anime", title: "Loopa Anime", artist: "Loopa", url: `${WORKER}/music/loopa-anime` },
 ];
-
 export default function CreateTab() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -54,6 +53,7 @@ export default function CreateTab() {
   const [showEditor, setShowEditor] = useState(false);
   const [panel, setPanel] = useState<null | "filters" | "effect" | "music" | "text">(null);
   const [loopaMusic, setLoopaMusic] = useState<LoopaTrack[]>(FALLBACK_MUSIC);
+
   useEffect(() => {
     (async () => {
       try {
@@ -69,6 +69,7 @@ export default function CreateTab() {
       } catch {}
     })();
   }, []);
+
   const selectedTrack = loopaMusic.find((m) => m.title === music) ?? loopaMusic[0];
   const musicUrl = selectedTrack?.url ?? null;
   const musicPlayer = useVideoPlayer(musicUrl ?? "", (p) => { p.loop = true; p.muted = false; });
@@ -128,7 +129,14 @@ export default function CreateTab() {
     try {
       try { musicPlayer.pause(); } catch {}
       const uploaded = isVideoUri(videoUri) ? await uploadVideoToServer(videoUri) : await uploadThumbnailToServer(videoUri);
-      const fileUrl = typeof uploaded === "string" ? uploaded : uploaded?.url || uploaded?.fileUrl || uploaded?.key || "";
+      const rawUrl = typeof uploaded === "string" ? uploaded : uploaded?.url || uploaded?.fileUrl || uploaded?.key || "";
+      console.log("UPLOAD RESULT:", JSON.stringify(uploaded)?.slice(0, 500));
+      if (!rawUrl) {
+        setPosting(false); setToast("");
+        Alert.alert("Upload failed", "Worker gave no file URL. Upload did not save.");
+        return;
+      }
+      const fileUrl = rawUrl.startsWith("http") ? rawUrl : `${WORKER}/file?key=${encodeURIComponent(rawUrl)}`;
       const post = {
         id: Date.now().toString(),
         url: fileUrl, videoUrl: fileUrl, thumbnail: fileUrl,
@@ -136,10 +144,17 @@ export default function CreateTab() {
         desc, hashtags, filter, music, effect, overlayText, tagged,
         createdAt: new Date().toISOString(),
       };
+      const saveRes = await fetch(`${WORKER}/posts`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(post) });
+      const saveText = await saveRes.text();
+      console.log("SAVE /posts:", saveRes.status, saveText.slice(0, 500));
+      if (!saveRes.ok) {
+        setPosting(false); setToast("");
+        Alert.alert("Save failed", saveText.slice(0, 300) || "Worker did not save post");
+        return;
+      }
       try { await fetch(`${WORKER}/videos`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(post) }); } catch {}
-      try { await fetch(`${WORKER}/posts`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(post) }); } catch {}
       setToast(t("uploaded")); setPosting(false);
-      setTimeout(() => { setToast(""); router.push("/(tabs)"); }, 2000);
+      setTimeout(() => { setToast(""); router.push("/(tabs)"); }, 1000);
     } catch (e: any) {
       setToast(""); setPosting(false);
       Alert.alert(t("uploadFailed"), e?.message || t("uploadFailedMsg"));
@@ -320,28 +335,28 @@ const styles = StyleSheet.create({
   editorVideo: { width: "100%", height: "100%" },
   editorEmpty: { alignItems: "center", justifyContent: "center" },
   editorEmptyText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
-  sparkle: { position: "absolute", top: 90, left: 0, right: 0, textAlign: "center", fontSize: 28 },
-  blurOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(255,255,255,0.10)" },
-  editorOverlayText: { position: "absolute", top: "45%", left: 0, right: 0, textAlign: "center", color: "#FFFFFF", fontSize: 26, fontWeight: "900", textShadowColor: "#000000", textShadowRadius: 6 },
-  musicBadge: { position: "absolute", bottom: 120, left: 0, right: 0, textAlign: "center", color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
-  editorTop: { position: "absolute", top: 12, left: 12, right: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
+  editorOverlayText: { position: "absolute", top: "40%", left: 0, right: 0, textAlign: "center", color: "#FFFFFF", fontSize: 24, fontWeight: "900", textShadowColor: "#000000", textShadowRadius: 10 },
+  musicBadge: { position: "absolute", bottom: 110, left: 16, color: "#FFFFFF", fontSize: 12, fontWeight: "800", backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, overflow: "hidden" },
+  editorTop: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", padding: 12 },
   doneBtn: { backgroundColor: "#FFFFFF", borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10 },
   doneBtnText: { color: "#000000", fontSize: 14, fontWeight: "900" },
   toolsCol: { gap: 10, alignItems: "center" },
-  toolBtn: { width: 62, height: 62, borderRadius: 31, backgroundColor: "rgba(0,0,0,0.55)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", alignItems: "center", justifyContent: "center", gap: 2 },
+  toolBtn: { alignItems: "center", backgroundColor: "rgba(0,0,0,0.55)", borderWidth: 1, borderColor: "rgba(255,255,255,0.3)", borderRadius: 14, paddingHorizontal: 10, paddingVertical: 8, minWidth: 64 },
   toolBtnActive: { backgroundColor: "#FFFFFF" },
-  toolText: { color: "#FFFFFF", fontSize: 9, fontWeight: "800" },
+  toolText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800", marginTop: 2 },
   toolTextActive: { color: "#000000" },
-  panel: { position: "absolute", bottom: 18, left: 12, right: 88, backgroundColor: "rgba(0,0,0,0.75)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", borderRadius: 16, padding: 12, flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  musicPanel: { maxHeight: 260 },
-  panelTitle: { color: "#FFFFFF", fontSize: 13, fontWeight: "900", width: "100%", marginBottom: 4 },
-  optionChip: { backgroundColor: "rgba(255,255,255,0.12)", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
+  panel: { position: "absolute", bottom: 20, left: 16, right: 16, backgroundColor: "rgba(0,0,0,0.75)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", borderRadius: 16, padding: 12, flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  musicPanel: { flexDirection: "column", maxHeight: 280 },
+  panelTitle: { color: "#FFFFFF", fontSize: 14, fontWeight: "900", marginBottom: 8 },
+  optionChip: { backgroundColor: "rgba(255,255,255,0.12)", borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
   optionChipActive: { backgroundColor: "#FFFFFF" },
-  optionText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
+  optionText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
   optionTextActive: { color: "#000000" },
-  musicRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, paddingHorizontal: 8, borderRadius: 12, width: "100%" },
-  musicTitle: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
-  musicArtist: { color: "#AAAAAA", fontSize: 11 },
+  musicRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, paddingHorizontal: 10, borderRadius: 12 },
+  musicTitle: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
+  musicArtist: { color: "rgba(255,255,255,0.7)", fontSize: 12 },
   check: { color: "#000000", fontSize: 16, fontWeight: "900" },
-  textInput: { backgroundColor: "rgba(255,255,255,0.10)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, color: "#FFFFFF", fontSize: 14, width: "100%" },
+  textInput: { flex: 1, backgroundColor: "rgba(255,255,255,0.12)", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, color: "#FFFFFF", fontSize: 14, minWidth: "100%" },
+  sparkle: { position: "absolute", top: 80, left: 0, right: 0, textAlign: "center", fontSize: 28 },
+  blurOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(255,255,255,0.15)" },
 });
