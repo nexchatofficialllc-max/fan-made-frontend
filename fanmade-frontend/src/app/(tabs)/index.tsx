@@ -33,6 +33,7 @@ function isImageUri(uri: string) {
 
 function FeedVideo({ item, active, isLiked, isSaved, onLike, onComment, onShare, onSave, bottomOffset }: any) {
   const { t } = useLanguage();
+  const { height } = useWindowDimensions();
   const isImage = item.type === "image" || isImageUri(item.uri);
   const player = useVideoPlayer(!isImage ? item.uri : "", (p: any) => {
     p.loop = true;
@@ -45,7 +46,7 @@ function FeedVideo({ item, active, isLiked, isSaved, onLike, onComment, onShare,
     else player.pause();
   }, [active, player, isImage]);
   return (
-    <View style={styles.videoPage}>
+    <View style={[styles.videoPage, { height }]}>
       {isImage ? (
         <Image source={{ uri: item.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
       ) : (
