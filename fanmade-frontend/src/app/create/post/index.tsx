@@ -8,6 +8,7 @@ import { uploadVideoToServer, uploadThumbnailToServer } from "../../../lib/uploa
 import { useLanguage } from "../../../lib/language";
 
 const MAX_IMAGES = 10;
+const WORKER = "https://fan-made-backend.nexchatofficialllc.workers.dev";
 
 function parseHashtags(value: string): string[] {
   const matches = value.match(/#[a-zA-Z0-9_]+/g) ?? [];
@@ -18,13 +19,23 @@ function famiTagsFromText(text: string): string[] {
   if (!words.includes("loopa")) words.push("loopa");
   return words.slice(0, 6);
 }
-function isVideoUri(uri: string) {
-  return uri.toLowerCase().endsWith(".mp4") || uri.toLowerCase().includes("video") || uri.toLowerCase().includes(".mov");
+function isImageUri(uri: string) {
+  const u = uri.toLowerCase().split("?")[0];
+  return u.endsWith(".jpg") || u.endsWith(".jpeg") || u.endsWith(".png") || u.endsWith(".webp") || u.endsWith(".heic") || u.endsWith(".gif") || u.includes("image");
 }
+function isVideoUri(uri: string) { return !!uri && !isImageUri(uri); }
 
 const FILTERS = ["None", "Bright", "Warm", "Cool", "B&W"];
 const EFFECTS = ["None", "Sparkle", "Vintage", "Blur"];
-const MUSICS = ["None", "Track 1", "Track 2", "Track 3"];
+
+type LoopaTrack = { id: string; title: string; artist: string; url: string | null };
+const FALLBACK_MUSIC: LoopaTrack[] = [
+  { id: "original", title: "Original Sound", artist: "Your video sound", url: null },
+  { id: "loopa-vibe", title: "Loopa Sound 1", artist: "Loopa", url: `${WORKER}/music/loopa-vibe` },
+  { id: "loopa-chill", title: "Loopa Sound 2", artist: "Loopa", url: `${WORKER}/music/loopa-chill` },
+  { id: "loopa-beat", title: "Loopa Beat", artist: "Loopa", url: `${WORKER}/music/loopa-beat` },
+  { id: "loopa-anime", title: "Loopa Anime", artist: "Loopa", url: `${WORKER}/music/loopa-anime` },
+];
 
 export default function CreatePost() {
   const router = useRouter();
@@ -37,29 +48,61 @@ export default function CreatePost() {
   const [tagged, setTagged] = useState("");
   const [posting, setPosting] = useState(false);
   const [toast, setToast] = useState("");
-
-  // EDITOR
   const [showEditor, setShowEditor] = useState(false);
   const [filter, setFilter] = useState("None");
   const [effect, setEffect] = useState("None");
-  const [music, setMusic] = useState("None");
+  const [music, setMusic] = useState("Original Sound");
   const [overlayText, setOverlayText] = useState("");
   const [panel, setPanel] = useState<null | "filters" | "effect" | "music" | "text">(null);
+  const [loopaMusic, setLoopaMusic] = useState<LoopaTrack[]>(FALLBACK_MUSIC);
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await fetch(`${WORKER}/music`);
+        const data = await res.json();
+        const list = data?.music || data?.tracks || data;
+        if (Array.isArray(list) && list.length > 0) {
+          setLoopaMusic([
+            { id: "original", title: "Original Sound", artist: "Your video sound", url: null },
+            ...list.map((m: any, i: number) => ({ id: String(m.id ?? i), title: String(m.title ?? m.name ?? `Loopa Sound ${i + 1}`), artist: String(m.artist ?? "Loopa"), url: String(m.url ?? m.file ?? `${WORKER}/music/${m.id ?? i}`) })),
+          ]);
+        }
+      } catch {}
+    })();
+  }, []);
 
   const videoUri = media.find((m) => isVideoUri(m)) ?? null;
   const postPlayer = useVideoPlayer(videoUri ?? "", (p) => { p.loop = true; p.muted = true; });
+  const selectedTrack = loopaMusic.find((m) => m.title === music) ?? loopaMusic[0];
+  const musicUrl = selectedTrack?.url ?? null;
+  const musicPlayer = useVideoPlayer(musicUrl ?? "", (p) => { p.loop = true; p.muted = false; });
 
   useEffect(() => {
     if (params.media && typeof params.media === "string") {
       try {
         const arr = JSON.parse(params.media);
-        if (Array.isArray(arr)) setMedia(arr.slice(0, MAX_IMAGES));
+        if (Array.isArray(arr)) {
+          const uris = arr.map((it: any) => typeof it === "string" ? it : it?.uri).filter(Boolean);
+          setMedia(uris.slice(0, MAX_IMAGES));
+        }
       } catch {}
     }
     if (params.videoUri && typeof params.videoUri === "string") {
       setMedia((prev) => (prev.includes(params.videoUri as string) ? prev : [params.videoUri as string, ...prev].slice(0, MAX_IMAGES)));
     }
   }, [params.media, params.videoUri]);
+
+  useEffect(() => {
+    try {
+      if (showEditor) {
+        if (music === "Original Sound") { postPlayer.muted = false; try { musicPlayer.pause(); } catch {} }
+        else { postPlayer.muted = true; if (musicUrl) { try { musicPlayer.play(); } catch {} } }
+      } else {
+        postPlayer.muted = true;
+        try { musicPlayer.pause(); } catch {}
+      }
+    } catch {}
+  }, [showEditor, music, musicUrl, postPlayer, musicPlayer]);
 
   useEffect(() => {
     if (videoUri) { try { postPlayer.play(); } catch {} }
@@ -72,13 +115,17 @@ export default function CreatePost() {
     if (desc.includes(`#${tag}`)) return;
     setDesc((prev) => (prev.trim() === "" ? `#${tag}` : `${prev.trim()} #${tag}`));
   }
-
   function goHome() { router.push("/(tabs)"); }
-
+  function openEditor() {
+    setPanel(null);
+    setShowEditor(true);
+    if (music === "Original Sound") { try { postPlayer.muted = false; postPlayer.play(); } catch {} }
+  }
   async function onPost() {
     if (media.length === 0) { Alert.alert(t("selectVideoFirst"), t("pickVideoMsg")); return; }
     setPosting(true); setToast(t("uploading"));
     try {
+      try { musicPlayer.pause(); } catch {}
       const uploaded: string[] = [];
       for (const m of media) {
         if (isVideoUri(m)) uploaded.push(await uploadVideoToServer(m));
@@ -92,7 +139,6 @@ export default function CreatePost() {
       Alert.alert(t("uploadFailed"), e?.message || t("uploadFailedMsg"));
     }
   }
-
   function filterOverlayStyle() {
     if (filter === "Warm") return { backgroundColor: "rgba(255,150,0,0.18)" };
     if (filter === "Cool") return { backgroundColor: "rgba(0,150,255,0.18)" };
@@ -100,12 +146,10 @@ export default function CreatePost() {
     if (filter === "B&W") return { backgroundColor: "rgba(0,0,0,0.30)" };
     return { backgroundColor: "transparent" };
   }
-
-  // ============ EDITOR SCREEN ============
+  // ============ EDITOR ============
   if (showEditor) {
     return (
       <SafeAreaView style={[styles.editorContainer, { paddingTop: insets.top }]} edges={["top"]}>
-        {/* VIDEO FULL */}
         <View style={styles.editorVideoWrap}>
           {videoUri ? (
             <VideoView player={postPlayer} style={styles.editorVideo} contentFit="cover" nativeControls={false} />
@@ -118,11 +162,10 @@ export default function CreatePost() {
           {effect === "Sparkle" && <Text style={styles.sparkle}>✨ ✨ ✨</Text>}
           {effect === "Vintage" && <View style={styles.vintageOverlay} pointerEvents="none" />}
           {!!overlayText && <Text style={styles.overlayText}>{overlayText}</Text>}
-          {music !== "None" && <Text style={styles.musicBadge}>♫ {music}</Text>}
+          <Text style={styles.musicBadge}>{music === "Original Sound" ? "♪ Original Sound" : `♫ ${music} • Loopa`}</Text>
 
-          {/* TOP ROW: Done left, Tools right up */}
           <View style={styles.editorTop}>
-            <TouchableOpacity onPress={() => { setPanel(null); setShowEditor(false); }} style={styles.doneBtn}>
+            <TouchableOpacity onPress={() => { setPanel(null); try { musicPlayer.pause(); } catch {}; setShowEditor(false); }} style={styles.doneBtn}>
               <Text style={styles.doneBtnText}>Done</Text>
             </TouchableOpacity>
             <View style={styles.toolsCol}>
@@ -144,8 +187,6 @@ export default function CreatePost() {
               </TouchableOpacity>
             </View>
           </View>
-
-          {/* PANEL */}
           {panel === "filters" && (
             <View style={styles.panel}>
               {FILTERS.map((f) => (
@@ -165,13 +206,19 @@ export default function CreatePost() {
             </View>
           )}
           {panel === "music" && (
-            <View style={styles.panel}>
-              {MUSICS.map((m) => (
-                <TouchableOpacity key={m} onPress={() => setMusic(m)} style={[styles.optionChip, music === m && styles.optionChipActive]}>
-                  <Text style={[styles.optionText, music === m && styles.optionTextActive]}>{m}</Text>
+            <ScrollView style={[styles.panel, styles.musicPanel]} showsVerticalScrollIndicator={false}>
+              <Text style={styles.panelTitle}>Loopa Music</Text>
+              {loopaMusic.map((m) => (
+                <TouchableOpacity key={m.id} onPress={() => setMusic(m.title)} style={[styles.musicRow, music === m.title && styles.optionChipActive]}>
+                  <MaterialCommunityIcons name={m.title === "Original Sound" ? "volume-high" : "music"} size={18} color={music === m.title ? "#000000" : "#FFFFFF"} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.musicTitle, music === m.title && styles.optionTextActive]}>{m.title}</Text>
+                    <Text style={[styles.musicArtist, music === m.title && styles.optionTextActive]}>{m.artist}</Text>
+                  </View>
+                  {music === m.title && <Text style={styles.check}>✓</Text>}
                 </TouchableOpacity>
               ))}
-            </View>
+            </ScrollView>
           )}
           {panel === "text" && (
             <View style={styles.panel}>
@@ -182,7 +229,6 @@ export default function CreatePost() {
       </SafeAreaView>
     );
   }
-
   // ============ UPLOAD SCREEN ============
   return (
     <SafeAreaView style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]} edges={["top", "bottom"]}>
@@ -198,11 +244,9 @@ export default function CreatePost() {
           <Text style={styles.pickBtnText}>{media.length > 0 ? `${t("changeVideo")} (${media.length}/${MAX_IMAGES})` : t("pickVideo")}</Text>
         </TouchableOpacity>
 
-        {/* ARRANGED: LEFT = preview, RIGHT = description */}
         <View style={styles.topRow}>
-          {/* LEFT PREVIEW — tap to edit */}
           <View style={styles.leftCol}>
-            <TouchableOpacity onPress={() => setShowEditor(true)} activeOpacity={0.9} style={styles.previewBox}>
+            <View style={styles.previewBox}>
               {videoUri ? (
                 <VideoView player={postPlayer} style={styles.previewVideo} contentFit="cover" nativeControls={false} />
               ) : media[0] ? (
@@ -212,10 +256,12 @@ export default function CreatePost() {
               )}
               <View style={[styles.filterOverlay, filterOverlayStyle()]} pointerEvents="none" />
               {!!overlayText && <Text style={styles.previewOverlayText}>{overlayText}</Text>}
-              <View style={styles.tapEditBadge}><Text style={styles.tapEditText}>Tap to edit</Text></View>
-            </TouchableOpacity>
+              <TouchableOpacity onPress={openEditor} activeOpacity={0.8} style={styles.tapLayer}>
+                <Text style={styles.tapEditText}>Tap to edit • Sound on</Text>
+              </TouchableOpacity>
+            </View>
             <Text style={styles.previewLabel}>{t("preview")} • {media.length}/{MAX_IMAGES}</Text>
-            <Text style={styles.appliedText}>{filter !== "None" ? `Filter: ${filter}  ` : ""}{effect !== "None" ? `Effect: ${effect}  ` : ""}{music !== "None" ? `Music: ${music}` : ""}</Text>
+            <Text style={styles.appliedText}>{filter !== "None" ? `Filter: ${filter}  ` : ""}{effect !== "None" ? `Effect: ${effect}  ` : ""}{music !== "Original Sound" ? `Music: ${music}` : "Original Sound"}</Text>
             {media.length > 1 && (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.thumbs}>
                 {media.map((m) => (
@@ -225,7 +271,6 @@ export default function CreatePost() {
             )}
           </View>
 
-          {/* RIGHT DESCRIPTION */}
           <View style={styles.rightCol}>
             <Text style={styles.label}>{t("description")}</Text>
             <TextInput value={desc} onChangeText={setDesc} placeholder={`${t("description")} + #hashtags`} placeholderTextColor="#AAAAAA" style={styles.input} multiline />
@@ -246,7 +291,6 @@ export default function CreatePost() {
         </View>
       </ScrollView>
 
-      {/* BIG BUTTON UNDER */}
       <View style={styles.bottom}>
         <TouchableOpacity style={[styles.postBtn, posting && styles.postBtnDisabled]} onPress={onPost} disabled={posting}>
           <Text style={styles.postBtnText}>{posting ? t("uploading") : t("postBtn")}</Text>
@@ -257,7 +301,6 @@ export default function CreatePost() {
     </SafeAreaView>
   );
 }
-
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000000" },
   content: { paddingHorizontal: 18, paddingBottom: 120 },
@@ -284,7 +327,7 @@ const styles = StyleSheet.create({
   appliedText: { color: "#FFFFFF", fontSize: 10, fontWeight: "700", marginTop: 4, textAlign: "center" },
   thumbs: { flexDirection: "row", marginTop: 8, maxWidth: 150 },
   thumb: { width: 32, height: 32, borderRadius: 8, marginRight: 4 },
-  tapEditBadge: { position: "absolute", bottom: 8, left: 0, right: 0, alignItems: "center" },
+  tapLayer: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, justifyContent: "flex-end", alignItems: "center", paddingBottom: 8 },
   tapEditText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800", backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, overflow: "hidden" },
   previewOverlayText: { position: "absolute", top: "45%", left: 0, right: 0, textAlign: "center", color: "#FFFFFF", fontSize: 16, fontWeight: "900", textShadowColor: "#000000", textShadowRadius: 4 },
   bottom: { position: "absolute", bottom: 0, left: 0, right: 0, padding: 18, paddingBottom: 28, backgroundColor: "#000000", borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.08)" },
@@ -293,7 +336,6 @@ const styles = StyleSheet.create({
   postBtnText: { color: "#000000", fontSize: 17, fontWeight: "900" },
   toast: { position: "absolute", bottom: 110, left: 20, right: 20, backgroundColor: "#FFFFFF", borderRadius: 999, paddingVertical: 12, alignItems: "center" },
   toastText: { color: "#000000", fontSize: 14, fontWeight: "800" },
-  // EDITOR
   editorContainer: { flex: 1, backgroundColor: "#000000" },
   editorVideoWrap: { flex: 1, position: "relative", backgroundColor: "#000000" },
   editorVideo: { width: "100%", height: "100%" },
@@ -313,6 +355,12 @@ const styles = StyleSheet.create({
   toolText: { color: "#FFFFFF", fontSize: 10, fontWeight: "800", marginTop: 2 },
   toolTextActive: { color: "#000000" },
   panel: { position: "absolute", bottom: 30, left: 16, right: 16, flexDirection: "row", flexWrap: "wrap", gap: 8, backgroundColor: "rgba(0,0,0,0.65)", borderRadius: 18, padding: 12, borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
+  musicPanel: { flexDirection: "column", maxHeight: 280 },
+  panelTitle: { color: "#FFFFFF", fontSize: 14, fontWeight: "900", marginBottom: 6 },
+  musicRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 9, paddingHorizontal: 10, borderRadius: 12 },
+  musicTitle: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
+  musicArtist: { color: "#AAAAAA", fontSize: 12, fontWeight: "600" },
+  check: { color: "#000000", fontSize: 16, fontWeight: "900" },
   optionChip: { backgroundColor: "rgba(255,255,255,0.15)", borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
   optionChipActive: { backgroundColor: "#FFFFFF", borderColor: "#FFFFFF" },
   optionText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
