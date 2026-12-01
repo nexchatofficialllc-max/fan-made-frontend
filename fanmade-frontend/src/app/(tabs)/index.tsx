@@ -127,7 +127,12 @@ export default function HomeScreen() {
     }
     setLoading(false);
   }, []);
-  useFocusEffect(loadVideos);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadVideos();
+    }, [loadVideos])
+  );
 
   const onViewableItemsChanged = React.useRef(({ viewableItems }: any) => {
     const firstVisible = viewableItems[0];
