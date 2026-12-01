@@ -1,14 +1,16 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useRouter, useFocusEffect } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import React, { useEffect, useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import React, { useCallback, useEffect, useState } from "react";
+import { FlatList, Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { BlurView } from "expo-blur";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import CommentsSheet from "../../components/CommentsSheet";
 import ShareSheet from "../../components/ShareSheet";
 import { toggleSave } from "../../lib/saved";
 import { useLanguage } from "../../lib/language";
+
+const WORKER = "https://fan-made-backend.nexchatofficialllc.workers.dev";
 
 function tr(t: (k: string) => string, key: string, fallback: string) {
   const v = t(key);
@@ -23,21 +25,32 @@ type VideoItem = {
   description: string;
 };
 
+function isImageUri(uri: string) {
+  const u = uri.toLowerCase().split("?")[0];
+  return u.endsWith(".jpg") || u.endsWith(".jpeg") || u.endsWith(".png") || u.endsWith(".webp") || u.endsWith(".heic") || u.endsWith(".gif") || u.includes("image");
+}
+
 function FeedVideo({ item, active, isLiked, isSaved, onLike, onComment, onShare, onSave, bottomOffset }: any) {
   const { t } = useLanguage();
-  const player = useVideoPlayer(item.uri, (p: any) => {
+  const isImage = isImageUri(item.uri);
+  const player = useVideoPlayer(!isImage ? item.uri : "", (p: any) => {
     p.loop = true;
     p.muted = true;
   });
 
   useEffect(() => {
+    if (isImage) return;
     if (active) player.play();
     else player.pause();
-  }, [active, player]);
+  }, [active, player, isImage]);
 
   return (
     <View style={styles.videoPage}>
-      <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />
+      {isImage ? (
+        <Image source={{ uri: item.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+      ) : (
+        <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />
+      )}
       <View style={styles.darkOverlay} />
       <View style={[styles.videoInfo, { bottom: 105 + bottomOffset }]}>
         <Text style={styles.creator}>@{item.creator}</Text>
@@ -93,18 +106,28 @@ export default function HomeScreen() {
   const [commentsFor, setCommentsFor] = useState<string | null>(null);
   const [shareFor, setShareFor] = useState<VideoItem | null>(null);
 
-  useEffect(() => {
-    async function loadVideos() {
-      setLoading(true);
-      try {
-        setVideos([]);
-      } catch {
-        setVideos([]);
-      }
-      setLoading(false);
+  const loadVideos = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch(`${WORKER}/videos`);
+      const data = await res.json();
+      const list = Array.isArray(data) ? data : data?.videos || data?.posts || [];
+      const mapped: VideoItem[] = list
+        .filter((p: any) => p?.videoUrl || p?.url)
+        .map((p: any) => ({
+          id: String(p.id ?? Date.now()),
+          uri: String(p.videoUrl || p.url),
+          creator: String(p.creator || p.author || p.tagged || "you").replace("@", ""),
+          title: String(p.overlayText || p.desc || "Loopa video").slice(0, 80),
+          description: String(p.desc || "") + (p.hashtags?.length ? " " + p.hashtags.map((h: string) => `#${h}`).join(" ") : ""),
+        }));
+      setVideos(mapped);
+    } catch {
+      setVideos([]);
     }
-    loadVideos();
+    setLoading(false);
   }, []);
+  useFocusEffect(loadVideos);
 
   const onViewableItemsChanged = React.useRef(({ viewableItems }: any) => {
     const firstVisible = viewableItems[0];
