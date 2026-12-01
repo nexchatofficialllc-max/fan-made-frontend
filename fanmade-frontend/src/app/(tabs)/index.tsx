@@ -43,14 +43,13 @@ function isImageUri(uri: string) {
   return u.endsWith(".jpg") || u.endsWith(".jpeg") || u.endsWith(".png") || u.endsWith(".webp") || u.endsWith(".heic") || u.endsWith(".gif") || u.includes(".jpg") || u.includes(".jpeg") || u.includes(".png") || u.includes(".webp") || u.includes("image-") || u.includes("image");
 }
 
-function FeedVideo({ item, active, isLiked, isSaved, onLike, onComment, onShare, onSave, bottomOffset }: any) {
+function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLike, onComment, onShare, onSave, bottomOffset }: any) {
   const { t } = useLanguage();
   const { height } = useWindowDimensions();
   const isImage = item.type === "image" || isImageUri(item.uri);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
   const [showSound, setShowSound] = useState(false);
-  const [followed, setFollowed] = useState(false);
   const [seekFlash, setSeekFlash] = useState<null | "back" | "forward">(null);
   const [showPauseIcon, setShowPauseIcon] = useState(false);
   const flashTimer = useRef<any>(null);
@@ -124,15 +123,15 @@ function FeedVideo({ item, active, isLiked, isSaved, onLike, onComment, onShare,
       )}
       {showPauseIcon && (
         <View style={styles.pauseOverlay}>
-          <MaterialCommunityIcons name={paused ? "play" : "pause"} size={64} color="#FFFFFF" />
+          <MaterialCommunityIcons name={paused ? "play" : "pause"} size={56} color="#FFFFFF" />
         </View>
       )}
-      <Pressable style={[styles.soundBar, { bottom: 185 + bottomOffset }]} onPress={() => setShowSound((s) => !s)}>
+      <Pressable style={[styles.soundBar, { bottom: 152 + bottomOffset }]} onPress={() => setShowSound((s) => !s)}>
         <Text style={styles.soundBarText} numberOfLines={1}>{soundText}</Text>
-        <MaterialCommunityIcons name={showSound ? "chevron-down" : "chevron-up"} size={18} color="#FFFFFF" />
+        <MaterialCommunityIcons name={showSound ? "chevron-down" : "chevron-up"} size={16} color="#FFFFFF" />
       </Pressable>
       {showSound && (
-        <View style={[styles.soundPanel, { bottom: 225 + bottomOffset }]}>
+        <View style={[styles.soundPanel, { bottom: 192 + bottomOffset }]}>
           <Text style={styles.soundPanelTitle}>{soundText}</Text>
           <Text style={styles.soundPanelSub}>{musicLabel === "Original Sound" ? "This video's own sound" : "Picked Loopa sound"}</Text>
           <Pressable style={styles.soundPanelBtn} onPress={toggleMute}>
@@ -141,51 +140,51 @@ function FeedVideo({ item, active, isLiked, isSaved, onLike, onComment, onShare,
           </Pressable>
         </View>
       )}
-      <View style={[styles.videoInfo, { bottom: 105 + bottomOffset }]} pointerEvents="none">
+      <View style={[styles.videoInfo, { bottom: 82 + bottomOffset }]} pointerEvents="none">
         <Text style={styles.creator}>@{item.creator}</Text>
         <Text style={styles.title}>{item.title}</Text>
         <Text style={styles.description}>{item.description}</Text>
       </View>
-      <View style={[styles.actions, { bottom: 120 + bottomOffset }]}>
+      <View style={[styles.actions, { bottom: 88 + bottomOffset }]}>
         <View style={styles.avatarWrap}>
           <View style={styles.avatarCircle}>
             <Text style={styles.avatarLetter}>{(item.creator || "L").slice(0, 1).toUpperCase()}</Text>
           </View>
-          <Pressable style={[styles.followBtn, followed && styles.followBtnDone]} onPress={() => setFollowed((f) => !f)}>
-            <Text style={styles.followBtnText}>{followed ? "✓" : "+"}</Text>
+          <Pressable style={[styles.followBtn, isFollowed && styles.followBtnDone]} onPress={() => onFollow(item.creator)}>
+            <Text style={[styles.followBtnText, isFollowed && styles.followBtnTextDone]}>{isFollowed ? "✓" : "+"}</Text>
           </Pressable>
         </View>
         <Pressable style={styles.actionButton} onPress={onLike}>
           <View style={[styles.glassAction, isLiked && styles.glassActionActive]}>
             <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
-            <MaterialCommunityIcons name={isLiked ? "heart" : "heart-outline"} size={26} color="#FFFFFF" />
+            <MaterialCommunityIcons name={isLiked ? "heart" : "heart-outline"} size={22} color="#FFFFFF" />
           </View>
           <Text style={styles.actionText}>{formatCount(likeCount)}</Text>
         </Pressable>
         <Pressable style={styles.actionButton} onPress={onComment}>
           <View style={styles.glassAction}>
             <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
-            <MaterialCommunityIcons name="message-text-outline" size={26} color="#FFFFFF" />
+            <MaterialCommunityIcons name="message-text-outline" size={22} color="#FFFFFF" />
           </View>
           <Text style={styles.actionText}>{formatCount(item.comments)}</Text>
         </Pressable>
         <Pressable style={styles.actionButton} onPress={onSave}>
           <View style={[styles.glassAction, isSaved && styles.glassActionActive]}>
             <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
-            <MaterialCommunityIcons name={isSaved ? "bookmark" : "bookmark-outline"} size={26} color="#FFFFFF" />
+            <MaterialCommunityIcons name={isSaved ? "bookmark" : "bookmark-outline"} size={22} color="#FFFFFF" />
           </View>
           <Text style={styles.actionText}>{formatCount(item.saves)}</Text>
         </Pressable>
         <Pressable style={styles.actionButton} onPress={onShare}>
           <View style={styles.glassAction}>
             <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
-            <MaterialCommunityIcons name="share-variant-outline" size={26} color="#FFFFFF" />
+            <MaterialCommunityIcons name="share-variant-outline" size={22} color="#FFFFFF" />
           </View>
           <Text style={styles.actionText}>{formatCount(item.shares)}</Text>
         </Pressable>
         <Pressable style={styles.actionButton} onPress={() => setShowSound((s) => !s)}>
           <View style={styles.musicDisc}>
-            <MaterialCommunityIcons name="music" size={22} color="#FFFFFF" />
+            <MaterialCommunityIcons name="music" size={19} color="#FFFFFF" />
           </View>
           <Text style={styles.actionText}>Sound</Text>
         </Pressable>
@@ -206,6 +205,7 @@ export default function HomeScreen() {
   const [currentUserId] = useState("current-user-id");
   const [likedIds, setLikedIds] = useState<string[]>([]);
   const [savedIds, setSavedIds] = useState<string[]>([]);
+  const [followedCreators, setFollowedCreators] = useState<string[]>([]);
   const [commentsFor, setCommentsFor] = useState<string | null>(null);
   const [shareFor, setShareFor] = useState<VideoItem | null>(null);
 
@@ -259,6 +259,12 @@ export default function HomeScreen() {
     }
   }
 
+  function handleFollow(creator: string) {
+    setFollowedCreators((p) => (p.includes(creator) ? p.filter((c) => c !== creator) : [...p, creator]));
+  }
+
+  const shownVideos = activeTab === "following" ? videos.filter((v) => followedCreators.includes(v.creator)) : videos;
+
   if (loading) {
     return (
       <View style={styles.loadingWrap}>
@@ -268,14 +274,14 @@ export default function HomeScreen() {
   }
   return (
     <View style={styles.container}>
-      {videos.length === 0 ? (
+      {shownVideos.length === 0 ? (
         <View style={styles.emptyWrap}>
-          <Text style={styles.emptyTitle}>{tr(t, "noVideosYet", "No videos yet")}</Text>
-          <Text style={styles.emptyText}>{tr(t, "uploadFirstVideo", "Upload your first video to Loopa.")}</Text>
+          <Text style={styles.emptyTitle}>{activeTab === "following" ? "No followed creators yet" : tr(t, "noVideosYet", "No videos yet")}</Text>
+          <Text style={styles.emptyText}>{activeTab === "following" ? "Tap + on a creator's avatar to follow them. Then you will see only people you follow here." : tr(t, "uploadFirstVideo", "Upload your first video to Loopa.")}</Text>
         </View>
       ) : (
         <FlatList
-          data={videos}
+          data={shownVideos}
           keyExtractor={(item) => item.id}
           renderItem={({ item, index }) => (
             <FeedVideo
@@ -283,6 +289,8 @@ export default function HomeScreen() {
               active={index === activeIndex}
               isLiked={likedIds.includes(item.id)}
               isSaved={savedIds.includes(item.id)}
+              isFollowed={followedCreators.includes(item.creator)}
+              onFollow={handleFollow}
               onLike={() => setLikedIds((p) => (p.includes(item.id) ? p.filter((x) => x !== item.id) : [...p, item.id]))}
               onComment={() => setCommentsFor(item.id)}
               onShare={() => setShareFor(item)}
@@ -339,15 +347,15 @@ const styles = StyleSheet.create({
   creator: { color: "#FFFFFF", fontSize: 16, fontWeight: "800", marginBottom: 8 },
   title: { color: "#FFFFFF", fontSize: 20, fontWeight: "900", marginBottom: 6 },
   description: { color: "rgba(255,255,255,0.82)", fontSize: 13 },
-  actions: { position: "absolute", right: 10, bottom: 120, alignItems: "center", gap: 14 },
+  actions: { position: "absolute", right: 8, bottom: 120, alignItems: "center", gap: 10 },
   actionButton: { alignItems: "center", minWidth: 58 },
-  glassAction: { width: 52, height: 52, borderRadius: 26, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", backgroundColor: "rgba(0,0,0,0.35)" },
+  glassAction: { width: 44, height: 44, borderRadius: 22, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", backgroundColor: "rgba(0,0,0,0.35)" },
   glassActionActive: { backgroundColor: "rgba(255,255,255,0.22)", borderColor: "rgba(255,255,255,0.60)" },
-  actionText: { color: "#FFFFFF", fontSize: 11, fontWeight: "700", marginTop: 3 },
+  actionText: { color: "#FFFFFF", fontSize: 10, fontWeight: "700", marginTop: 3 },
   loadingWrap: { flex: 1, backgroundColor: "#000000", alignItems: "center", justifyContent: "center" },
   loadingL: { color: "#888888", fontSize: 72, fontWeight: "900" },
   emptyWrap: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 },
-  emptyTitle: { color: "#FFFFFF", fontSize: 22, fontWeight: "900" },
+  emptyTitle: { color: "#FFFFFF", fontSize: 22, fontWeight: "900", textAlign: "center" },
   emptyText: { color: "#AAAAAA", fontSize: 13, marginTop: 8, textAlign: "center" },
   tapZones: { ...StyleSheet.absoluteFill, flexDirection: "row" },
   tapSide: { flex: 1 },
@@ -356,7 +364,7 @@ const styles = StyleSheet.create({
   seekLeft: { left: 24 },
   seekRight: { right: 24 },
   seekText: { color: "#FFFFFF", fontSize: 14, fontWeight: "900" },
-  pauseOverlay: { position: "absolute", top: "42%", alignSelf: "center", width: 96, height: 96, borderRadius: 48, backgroundColor: "rgba(0,0,0,0.45)", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)" },
+  pauseOverlay: { position: "absolute", top: "42%", alignSelf: "center", width: 88, height: 88, borderRadius: 44, backgroundColor: "rgba(0,0,0,0.45)", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)" },
   soundBar: { position: "absolute", left: 18, right: 90, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.45)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
   soundBarText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700", flex: 1 },
   soundPanel: { position: "absolute", left: 18, right: 90, padding: 14, borderRadius: 18, backgroundColor: "rgba(0,0,0,0.75)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
@@ -365,10 +373,11 @@ const styles = StyleSheet.create({
   soundPanelBtn: { marginTop: 12, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#FFFFFF", paddingVertical: 10, borderRadius: 999 },
   soundPanelBtnText: { color: "#000000", fontSize: 13, fontWeight: "900" },
   avatarWrap: { alignItems: "center", marginBottom: 2 },
-  avatarCircle: { width: 50, height: 50, borderRadius: 25, backgroundColor: "rgba(255,255,255,0.18)", borderWidth: 1.5, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
-  avatarLetter: { color: "#FFFFFF", fontSize: 22, fontWeight: "900" },
-  followBtn: { marginTop: -12, width: 22, height: 22, borderRadius: 11, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#000000" },
+  avatarCircle: { width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(255,255,255,0.18)", borderWidth: 1.5, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
+  avatarLetter: { color: "#FFFFFF", fontSize: 20, fontWeight: "900" },
+  followBtn: { marginTop: -10, width: 20, height: 20, borderRadius: 10, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#000000" },
   followBtnDone: { backgroundColor: "#000000", borderColor: "#FFFFFF" },
-  followBtnText: { color: "#000000", fontSize: 14, fontWeight: "900", lineHeight: 16 },
-  musicDisc: { width: 46, height: 46, borderRadius: 23, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.40)", backgroundColor: "rgba(0,0,0,0.45)" },
+  followBtnText: { color: "#000000", fontSize: 13, fontWeight: "900", lineHeight: 16 },
+  followBtnTextDone: { color: "#FFFFFF" },
+  musicDisc: { width: 38, height: 38, borderRadius: 19, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.40)", backgroundColor: "rgba(0,0,0,0.45)" },
 });
