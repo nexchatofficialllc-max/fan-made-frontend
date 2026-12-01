@@ -1,15 +1,15 @@
 import React, { useEffect, useState } from "react";
-import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { safeBack } from "../../../lib/safe-back";
-import { uploadVideoToServer } from "../../../lib/upload";
+import { uploadVideoToServer, uploadThumbnailToServer } from "../../../lib/upload";
 import { useLanguage } from "../../../lib/language";
 
+const WORKER = "https://fan-made-backend.nexchatofficialllc.workers.dev";
 const FILTERS = ["Normal", "Black & White", "Warm", "Cool"];
-const MUSICS = ["No music", "Loopa Sound 1", "Loopa Sound 2"];
 const EFFECTS = ["None", "Sparkle", "Blur", "Zoom"];
 
 function parseHashtags(value: string): string[] {
@@ -21,6 +21,20 @@ function famiTagsFromText(text: string): string[] {
   if (!words.includes("loopa")) words.push("loopa");
   return words.slice(0, 6);
 }
+function isImageUri(uri: string) {
+  const u = uri.toLowerCase().split("?")[0];
+  return u.endsWith(".jpg") || u.endsWith(".jpeg") || u.endsWith(".png") || u.endsWith(".webp") || u.endsWith(".heic") || u.endsWith(".gif") || u.includes("image");
+}
+function isVideoUri(uri: string) { return !!uri && !isImageUri(uri); }
+
+type LoopaTrack = { id: string; title: string; artist: string; url: string | null };
+const FALLBACK_MUSIC: LoopaTrack[] = [
+  { id: "original", title: "Original Sound", artist: "Your video sound", url: null },
+  { id: "loopa-vibe", title: "Loopa Sound 1", artist: "Loopa", url: `${WORKER}/music/loopa-vibe` },
+  { id: "loopa-chill", title: "Loopa Sound 2", artist: "Loopa", url: `${WORKER}/music/loopa-chill` },
+  { id: "loopa-beat", title: "Loopa Beat", artist: "Loopa", url: `${WORKER}/music/loopa-beat` },
+  { id: "loopa-anime", title: "Loopa Anime", artist: "Loopa", url: `${WORKER}/music/loopa-anime` },
+];
 
 export default function CreateTab() {
   const router = useRouter();
@@ -29,31 +43,73 @@ export default function CreateTab() {
   const { t } = useLanguage();
 
   const [videoUri, setVideoUri] = useState<string | null>(null);
-  const previewPlayer = useVideoPlayer(videoUri ?? "", (p) => { p.loop = true; p.muted = true; });
+  const previewPlayer = useVideoPlayer(videoUri && isVideoUri(videoUri) ? videoUri : "", (p) => { p.loop = true; p.muted = true; });
   const [filter, setFilter] = useState("Normal");
-  const [music, setMusic] = useState("No music");
+  const [music, setMusic] = useState("Original Sound");
   const [overlayText, setOverlayText] = useState("");
   const [effect, setEffect] = useState("None");
   const [desc, setDesc] = useState("");
   const [tagged, setTagged] = useState("");
   const [posting, setPosting] = useState(false);
   const [toast, setToast] = useState("");
+  const [showEditor, setShowEditor] = useState(false);
+  const [panel, setPanel] = useState<null | "filters" | "effect" | "music" | "text">(null);
+  const [loopaMusic, setLoopaMusic] = useState<LoopaTrack[]>(FALLBACK_MUSIC);
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await fetch(`${WORKER}/music`);
+        const data = await res.json();
+        const list = data?.music || data?.tracks || data;
+        if (Array.isArray(list) && list.length > 0) {
+          setLoopaMusic([
+            { id: "original", title: "Original Sound", artist: "Your video sound", url: null },
+            ...list.map((m: any, i: number) => ({ id: String(m.id ?? i), title: String(m.title ?? m.name ?? `Loopa Sound ${i + 1}`), artist: String(m.artist ?? "Loopa"), url: String(m.url ?? m.file ?? `${WORKER}/music/${m.id ?? i}`) })),
+          ]);
+        }
+      } catch {}
+    })();
+  }, []);
+  const selectedTrack = loopaMusic.find((m) => m.title === music) ?? loopaMusic[0];
+  const musicUrl = selectedTrack?.url ?? null;
+  const musicPlayer = useVideoPlayer(musicUrl ?? "", (p) => { p.loop = true; p.muted = false; });
 
   useEffect(() => {
     if (params.videoUri && typeof params.videoUri === "string") setVideoUri(params.videoUri);
     if (params.media && typeof params.media === "string") {
-      try { const arr = JSON.parse(params.media); if (Array.isArray(arr) && arr[0]) setVideoUri(arr[0]); } catch {}
+      try {
+        const arr = JSON.parse(params.media);
+        if (Array.isArray(arr) && arr[0]) {
+          const first = typeof arr[0] === "string" ? arr[0] : arr[0]?.uri;
+          if (first) setVideoUri(first);
+        }
+      } catch {}
     }
   }, [params.videoUri, params.media]);
 
+  // FIX STUCK VIDEO: when videoUri changes, replace player source
   useEffect(() => {
-    if (videoUri) { try { previewPlayer.play(); } catch {} }
-    else { try { previewPlayer.pause(); } catch {} }
+    if (videoUri && isVideoUri(videoUri)) {
+      try { (previewPlayer as any).replace?.(videoUri); } catch {}
+      try { (previewPlayer as any).replaceAsync?.(videoUri); } catch {}
+      try { previewPlayer.play(); } catch {}
+    } else {
+      try { previewPlayer.pause(); } catch {}
+    }
   }, [videoUri, previewPlayer]);
 
-  function nextFilter() { const i = FILTERS.indexOf(filter); setFilter(FILTERS[(i + 1) % FILTERS.length]); }
-  function nextMusic() { const i = MUSICS.indexOf(music); setMusic(MUSICS[(i + 1) % MUSICS.length]); }
-  function nextEffect() { const i = EFFECTS.indexOf(effect); setEffect(EFFECTS[(i + 1) % EFFECTS.length]); }
+  useEffect(() => {
+    try {
+      if (showEditor) {
+        if (music === "Original Sound") { previewPlayer.muted = false; try { musicPlayer.pause(); } catch {} }
+        else { previewPlayer.muted = true; if (musicUrl) { try { musicPlayer.play(); } catch {} } }
+      } else {
+        previewPlayer.muted = true;
+        try { musicPlayer.pause(); } catch {}
+      }
+    } catch {}
+  }, [showEditor, music, musicUrl, previewPlayer, musicPlayer]);
+
   function filterOverlayColor() {
     if (filter === "Black & White") return "rgba(255,255,255,0.15)";
     if (filter === "Warm") return "rgba(255,200,100,0.15)";
@@ -66,20 +122,109 @@ export default function CreateTab() {
     if (desc.includes(`#${tag}`)) return;
     setDesc((prev) => (prev.trim() === "" ? `#${tag}` : `${prev.trim()} #${tag}`));
   }
+  function openEditor() {
+    setPanel(null);
+    setShowEditor(true);
+    if (music === "Original Sound") { try { previewPlayer.muted = false; previewPlayer.play(); } catch {} }
+  }
   async function onPost() {
     if (!videoUri) { Alert.alert(t("selectVideoFirst"), t("pickVideoMsg")); return; }
     setPosting(true); setToast(t("uploading"));
     try {
-      const saved = await uploadVideoToServer(videoUri);
-      console.log("Saved:", saved, { filter, music, effect, desc, tagged });
+      try { musicPlayer.pause(); } catch {}
+      const saved = isVideoUri(videoUri) ? await uploadVideoToServer(videoUri) : await uploadThumbnailToServer(videoUri);
+      console.log("Saved:", saved, { filter, music, effect, desc, tagged, overlayText });
       setToast(t("uploaded")); setPosting(false);
       setTimeout(() => { setToast(""); router.push("/(tabs)"); }, 5000);
     } catch (e: any) {
       setToast(""); setPosting(false);
-      Alert.alert(t("uploadFailed"), t("uploadFailedMsg"));
+      Alert.alert(t("uploadFailed"), e?.message || t("uploadFailedMsg"));
     }
   }
+  // ============ EDITOR ============
+  if (showEditor) {
+    return (
+      <SafeAreaView style={[styles.editorContainer, { paddingTop: insets.top }]} edges={["top"]}>
+        <View style={styles.editorVideoWrap}>
+          {videoUri && isVideoUri(videoUri) ? (
+            <VideoView player={previewPlayer} style={styles.editorVideo} contentFit="cover" nativeControls={false} />
+          ) : videoUri ? (
+            <Image source={{ uri: videoUri }} style={styles.editorVideo} resizeMode="cover" />
+          ) : (
+            <View style={[styles.editorVideo, styles.editorEmpty]}><Text style={styles.editorEmptyText}>{t("noVideo")}</Text></View>
+          )}
+          <View style={[styles.filterOverlay, { backgroundColor: filterOverlayColor() }]} pointerEvents="none" />
+          {effect === "Sparkle" && <Text style={styles.sparkle}>✨ ✨ ✨</Text>}
+          {effect === "Blur" && <View style={styles.blurOverlay} pointerEvents="none" />}
+          {!!overlayText && <Text style={styles.editorOverlayText}>{overlayText}</Text>}
+          <Text style={styles.musicBadge}>{music === "Original Sound" ? "♪ Original Sound" : `♫ ${music} • Loopa`}</Text>
 
+          <View style={styles.editorTop}>
+            <TouchableOpacity onPress={() => { setPanel(null); try { musicPlayer.pause(); } catch {}; setShowEditor(false); }} style={styles.doneBtn}>
+              <Text style={styles.doneBtnText}>Done</Text>
+            </TouchableOpacity>
+            <View style={styles.toolsCol}>
+              <TouchableOpacity onPress={() => setPanel(panel === "filters" ? null : "filters")} style={[styles.toolBtn, panel === "filters" && styles.toolBtnActive]}>
+                <MaterialCommunityIcons name="tune" size={20} color={panel === "filters" ? "#000000" : "#FFFFFF"} />
+                <Text style={[styles.toolText, panel === "filters" && styles.toolTextActive]}>Filters</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setPanel(panel === "effect" ? null : "effect")} style={[styles.toolBtn, panel === "effect" && styles.toolBtnActive]}>
+                <MaterialCommunityIcons name="sparkles" size={20} color={panel === "effect" ? "#000000" : "#FFFFFF"} />
+                <Text style={[styles.toolText, panel === "effect" && styles.toolTextActive]}>Effect</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setPanel(panel === "music" ? null : "music")} style={[styles.toolBtn, panel === "music" && styles.toolBtnActive]}>
+                <MaterialCommunityIcons name="music" size={20} color={panel === "music" ? "#000000" : "#FFFFFF"} />
+                <Text style={[styles.toolText, panel === "music" && styles.toolTextActive]}>Music</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setPanel(panel === "text" ? null : "text")} style={[styles.toolBtn, panel === "text" && styles.toolBtnActive]}>
+                <MaterialCommunityIcons name="format-text" size={20} color={panel === "text" ? "#000000" : "#FFFFFF"} />
+                <Text style={[styles.toolText, panel === "text" && styles.toolTextActive]}>Text</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+          {panel === "filters" && (
+            <View style={styles.panel}>
+              {FILTERS.map((f) => (
+                <TouchableOpacity key={f} onPress={() => setFilter(f)} style={[styles.optionChip, filter === f && styles.optionChipActive]}>
+                  <Text style={[styles.optionText, filter === f && styles.optionTextActive]}>{f}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+          {panel === "effect" && (
+            <View style={styles.panel}>
+              {EFFECTS.map((e) => (
+                <TouchableOpacity key={e} onPress={() => setEffect(e)} style={[styles.optionChip, effect === e && styles.optionChipActive]}>
+                  <Text style={[styles.optionText, effect === e && styles.optionTextActive]}>{e}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+          {panel === "music" && (
+            <ScrollView style={[styles.panel, styles.musicPanel]} showsVerticalScrollIndicator={false}>
+              <Text style={styles.panelTitle}>Loopa Music</Text>
+              {loopaMusic.map((m) => (
+                <TouchableOpacity key={m.id} onPress={() => setMusic(m.title)} style={[styles.musicRow, music === m.title && styles.optionChipActive]}>
+                  <MaterialCommunityIcons name={m.title === "Original Sound" ? "volume-high" : "music"} size={18} color={music === m.title ? "#000000" : "#FFFFFF"} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.musicTitle, music === m.title && styles.optionTextActive]}>{m.title}</Text>
+                    <Text style={[styles.musicArtist, music === m.title && styles.optionTextActive]}>{m.artist}</Text>
+                  </View>
+                  {music === m.title && <Text style={styles.check}>✓</Text>}
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          )}
+          {panel === "text" && (
+            <View style={styles.panel}>
+              <TextInput value={overlayText} onChangeText={setOverlayText} placeholder={t("textPlaceholder")} placeholderTextColor="#AAAAAA" style={styles.textInput} />
+            </View>
+          )}
+        </View>
+      </SafeAreaView>
+    );
+  }
+  // ============ UPLOAD SCREEN ============
   return (
     <SafeAreaView style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]} edges={["top", "bottom"]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
@@ -96,6 +241,24 @@ export default function CreateTab() {
 
         <View style={styles.topRow}>
           <View style={styles.leftCol}>
+            <View style={styles.previewBox}>
+              {videoUri && isVideoUri(videoUri) ? (
+                <VideoView player={previewPlayer} style={styles.previewVideo} contentFit="cover" nativeControls={false} />
+              ) : videoUri ? (
+                <Image source={{ uri: videoUri }} style={styles.previewVideo} resizeMode="cover" />
+              ) : (
+                <View style={styles.previewEmpty}><Text style={styles.previewEmptyText}>{t("noVideo")}</Text></View>
+              )}
+              <View style={[styles.filterOverlay, { backgroundColor: filterOverlayColor() }]} pointerEvents="none" />
+              {overlayText !== "" && <Text style={styles.overlayText}>{overlayText}</Text>}
+              <TouchableOpacity onPress={openEditor} activeOpacity={0.8} style={styles.tapLayer}>
+                <Text style={styles.tapEditText}>Tap to edit • Sound on</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.previewLabel}>{t("preview")} • {filter} • {music} • {effect}</Text>
+          </View>
+
+          <View style={styles.rightCol}>
             <Text style={styles.label}>{t("description")}</Text>
             <TextInput value={desc} onChangeText={setDesc} placeholder={`${t("description")} + #hashtags`} placeholderTextColor="#AAAAAA" style={styles.input} multiline />
             {hashtags.length > 0 && <Text style={styles.joinedHashtags}>{hashtags.map((h) => `#${h}`).join(" ")}</Text>}
@@ -109,30 +272,8 @@ export default function CreateTab() {
               ))}
             </View>
 
-            <Text style={styles.label}>{t("filter")} / {t("music")} / {t("effect")}</Text>
-            <View style={styles.toolsRow}>
-              <TouchableOpacity style={styles.toolChipActive} onPress={nextFilter}><Text style={styles.toolTextActive}>{t("filter")}: {filter}</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.toolChipActive} onPress={nextMusic}><Text style={styles.toolTextActive}>{t("music")}: {music}</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.toolChipActive} onPress={nextEffect}><Text style={styles.toolTextActive}>{t("effect")}: {effect}</Text></TouchableOpacity>
-            </View>
-
-            <Text style={styles.label}>{t("textOnVideo")}</Text>
-            <TextInput value={overlayText} onChangeText={setOverlayText} placeholder={t("textPlaceholder")} placeholderTextColor="#AAAAAA" style={styles.input} />
             <Text style={styles.label}>{t("tagSomeone")}</Text>
             <TextInput value={tagged} onChangeText={setTagged} placeholder="@username" placeholderTextColor="#AAAAAA" style={styles.input} />
-          </View>
-
-          <View style={styles.rightCol}>
-            {videoUri ? (
-              <View style={styles.previewBox}>
-                <VideoView player={previewPlayer} style={styles.previewVideo} contentFit="cover" nativeControls={false} />
-                <View style={[styles.filterOverlay, { backgroundColor: filterOverlayColor() }]} pointerEvents="none" />
-                {overlayText !== "" && <Text style={styles.overlayText}>{overlayText}</Text>}
-              </View>
-            ) : (
-              <View style={styles.previewEmpty}><Text style={styles.previewEmptyText}>{t("noVideo")}</Text></View>
-            )}
-            <Text style={styles.previewLabel}>{t("preview")} • {filter} • {music} • {effect}</Text>
           </View>
         </View>
       </ScrollView>
@@ -147,39 +288,66 @@ export default function CreateTab() {
     </SafeAreaView>
   );
 }
-
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000000" },
-  content: { paddingHorizontal: 18, paddingBottom: 110 },
+  content: { paddingHorizontal: 18, paddingBottom: 120 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 10, paddingBottom: 16 },
   back: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
   title: { color: "#FFFFFF", fontSize: 20, fontWeight: "900" },
   next: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
   pickBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#FFFFFF", borderRadius: 999, paddingVertical: 12, marginBottom: 16 },
   pickBtnText: { color: "#000000", fontSize: 14, fontWeight: "800" },
-  topRow: { flexDirection: "row", gap: 12 },
-  leftCol: { flex: 1 },
-  rightCol: { width: 120, alignItems: "center" },
+  topRow: { flexDirection: "row", gap: 14, alignItems: "flex-start" },
+  leftCol: { width: 150, alignItems: "center" },
+  rightCol: { flex: 1 },
   label: { color: "#FFFFFF", fontSize: 13, fontWeight: "700", marginTop: 12, marginBottom: 8 },
-  input: { backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, color: "#FFFFFF", fontSize: 14, marginBottom: 10 },
+  input: { backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, color: "#FFFFFF", fontSize: 14, marginBottom: 10, minHeight: 56 },
   joinedHashtags: { color: "#FFFFFF", fontSize: 13, fontWeight: "700", marginTop: 4 },
   famiRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   famiChip: { backgroundColor: "#FFFFFF", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
   famiChipText: { color: "#000000", fontSize: 12, fontWeight: "800" },
-  toolsRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  toolChipActive: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 999, backgroundColor: "#FFFFFF" },
-  toolTextActive: { color: "#000000", fontSize: 12, fontWeight: "700" },
-  previewBox: { width: 120, height: 170, borderRadius: 14, overflow: "hidden", backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
+  previewBox: { width: 150, height: 220, borderRadius: 16, overflow: "hidden", backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", position: "relative" },
   previewVideo: { width: "100%", height: "100%" },
   filterOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   overlayText: { position: "absolute", top: 30, left: 0, right: 0, textAlign: "center", color: "#FFFFFF", fontSize: 16, fontWeight: "900", textShadowColor: "#000000", textShadowRadius: 8 },
-  previewEmpty: { width: 120, height: 170, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", alignItems: "center", justifyContent: "center" },
+  previewEmpty: { width: "100%", height: "100%", alignItems: "center", justifyContent: "center" },
   previewEmptyText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800", textAlign: "center" },
   previewLabel: { color: "#AAAAAA", fontSize: 10, marginTop: 6, textAlign: "center" },
+  tapLayer: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, justifyContent: "flex-end", alignItems: "center", paddingBottom: 8 },
+  tapEditText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800", backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, overflow: "hidden" },
   bottom: { position: "absolute", bottom: 0, left: 0, right: 0, padding: 18, paddingBottom: 28, backgroundColor: "#000000", borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.08)" },
-  postBtn: { backgroundColor: "#FFFFFF", borderRadius: 999, paddingVertical: 15, alignItems: "center" },
+  postBtn: { backgroundColor: "#FFFFFF", borderRadius: 999, paddingVertical: 18, alignItems: "center" },
   postBtnDisabled: { opacity: 0.6 },
-  postBtnText: { color: "#000000", fontSize: 15, fontWeight: "900" },
-  toast: { position: "absolute", bottom: 100, left: 20, right: 20, backgroundColor: "#FFFFFF", borderRadius: 999, paddingVertical: 12, alignItems: "center" },
+  postBtnText: { color: "#000000", fontSize: 17, fontWeight: "900" },
+  toast: { position: "absolute", bottom: 110, left: 20, right: 20, backgroundColor: "#FFFFFF", borderRadius: 999, paddingVertical: 12, alignItems: "center" },
   toastText: { color: "#000000", fontSize: 14, fontWeight: "800" },
+  editorContainer: { flex: 1, backgroundColor: "#000000" },
+  editorVideoWrap: { flex: 1, position: "relative" },
+  editorVideo: { width: "100%", height: "100%", backgroundColor: "#000000" },
+  editorEmpty: { alignItems: "center", justifyContent: "center" },
+  editorEmptyText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
+  sparkle: { position: "absolute", top: 80, left: 0, right: 0, textAlign: "center", fontSize: 26 },
+  blurOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(255,255,255,0.10)" },
+  editorOverlayText: { position: "absolute", top: "38%", left: 0, right: 0, textAlign: "center", color: "#FFFFFF", fontSize: 22, fontWeight: "900", textShadowColor: "#000000", textShadowRadius: 8 },
+  musicBadge: { position: "absolute", bottom: 18, left: 16, color: "#FFFFFF", fontSize: 12, fontWeight: "800", backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, overflow: "hidden" },
+  editorTop: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", paddingHorizontal: 12, paddingTop: 8 },
+  doneBtn: { backgroundColor: "#FFFFFF", borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10 },
+  doneBtnText: { color: "#000000", fontSize: 14, fontWeight: "900" },
+  toolsCol: { gap: 10, alignItems: "center" },
+  toolBtn: { width: 62, height: 62, borderRadius: 31, backgroundColor: "rgba(0,0,0,0.55)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", alignItems: "center", justifyContent: "center", gap: 2 },
+  toolBtnActive: { backgroundColor: "#FFFFFF" },
+  toolText: { color: "#FFFFFF", fontSize: 9, fontWeight: "800" },
+  toolTextActive: { color: "#000000" },
+  panel: { position: "absolute", bottom: 18, left: 12, right: 88, backgroundColor: "rgba(0,0,0,0.75)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", borderRadius: 16, padding: 12, flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  musicPanel: { maxHeight: 260 },
+  panelTitle: { color: "#FFFFFF", fontSize: 13, fontWeight: "900", width: "100%", marginBottom: 4 },
+  optionChip: { backgroundColor: "rgba(255,255,255,0.12)", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
+  optionChipActive: { backgroundColor: "#FFFFFF" },
+  optionText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
+  optionTextActive: { color: "#000000" },
+  musicRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, paddingHorizontal: 8, borderRadius: 12, width: "100%" },
+  musicTitle: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
+  musicArtist: { color: "#AAAAAA", fontSize: 11 },
+  check: { color: "#000000", fontSize: 16, fontWeight: "900" },
+  textInput: { backgroundColor: "rgba(255,255,255,0.10)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, color: "#FFFFFF", fontSize: 14, width: "100%" },
 });
