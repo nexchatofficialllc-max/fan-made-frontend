@@ -6,6 +6,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system/legacy";
+import * as Clipboard from "expo-clipboard";
 import { useLanguage } from "../../lib/language";
 
 const API_URL = "https://fan-made-backend.nexchatofficialllc.workers.dev";
@@ -24,7 +25,6 @@ const FAMI_BIOS = [
 async function uploadImageToR2(localUri: string, folder: "avatars" | "banners"): Promise<string> {
   const base64 = await FileSystem.readAsStringAsync(localUri, { encoding: FileSystem.EncodingType.Base64 });
   if (!base64 || base64.length < 100) throw new Error("Could not read image file");
-
   const res = await fetch(`${API_URL}/upload`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -36,7 +36,6 @@ async function uploadImageToR2(localUri: string, folder: "avatars" | "banners"):
       contentType: "image/jpeg",
     }),
   });
-
   const text = await res.text();
   let data: any = {};
   try { data = JSON.parse(text); } catch {}
@@ -67,6 +66,11 @@ export default function Profile() {
   const [liked, setLiked] = useState<VideoItem[]>([]);
   const [viewers, setViewers] = useState<Viewer[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showShare, setShowShare] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [showBannerMenu, setShowBannerMenu] = useState(false);
+
+  const shareLink = `https://loopa.app/@${uid === "—" ? "you" : uid}`;
 
   useEffect(() => { loadRealProfile(); }, []);
 
@@ -88,8 +92,8 @@ export default function Profile() {
     } catch {}
     setLoading(false);
   }
-
   async function pickBanner() {
+    setShowBannerMenu(false);
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) return;
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8, allowsEditing: true, aspect: [16, 9] });
@@ -125,14 +129,34 @@ export default function Profile() {
     setUploadingAvatar(false);
   }
 
+  async function copyShareLink() {
+    await Clipboard.setStringAsync(shareLink);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  async function scanQR() {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) { Alert.alert("Camera needed", "Allow camera to scan QR code"); return; }
+    const res = await ImagePicker.launchCameraAsync({ quality: 0.8 });
+    if (!res.canceled) { setShowShare(false); Alert.alert("Scanned", "QR scan opened camera. Paste link to open profile."); }
+  }
+
   function generateWithFami() { const next = FAMI_BIOS[bioIndex % FAMI_BIOS.length]; setBio(next); setBioIndex((i) => i + 1); }
   async function saveBio(text: string) { setBio(text); await fetch(`${API_URL}/profile/bio`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: USER_ID, bio: text }) }).catch(() => {}); }
   const currentList = tab === "videos" ? videos : tab === "reposts" ? reposts : liked;
 
   function renderVideo({ item }: { item: VideoItem }) {
+    const thumb = item.thumbnail;
     return (
       <TouchableOpacity style={styles.videoCell} onPress={() => router.push({ pathname: "/(tabs)", params: { videoId: item.id } })}>
-        {item.thumbnail || item.uri ? <Image source={{ uri: item.thumbnail ?? item.uri }} style={styles.videoThumb} /> : <View style={[styles.videoThumb, styles.videoThumbEmpty]}><MaterialCommunityIcons name="play" size={24} color="#FFFFFF" /></View>}
+        {thumb ? (
+          <Image source={{ uri: thumb }} style={styles.videoThumb} />
+        ) : (
+          <View style={[styles.videoThumb, styles.videoThumbEmpty]}>
+            <MaterialCommunityIcons name="play" size={28} color="#FFFFFF" />
+          </View>
+        )}
         <View style={styles.videoLikes}><MaterialCommunityIcons name="heart" size={12} color="#FFFFFF" /><Text style={styles.videoLikesText}>{item.likes ?? 0}</Text></View>
       </TouchableOpacity>
     );
@@ -141,22 +165,41 @@ export default function Profile() {
   return (
     <SafeAreaView style={[styles.container, { paddingTop: insets.top }]} edges={["top"]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 120 }}>
-        {/* BANNER — full width, arranged */}
+        {/* BANNER — simple */}
         <View style={styles.bannerWrap}>
           {banner ? <Image key={banner} source={{ uri: banner }} style={styles.banner} resizeMode="cover" /> : <View style={styles.bannerEmpty} />}
           <View style={styles.bannerShade} />
           <View style={styles.bannerTopRow}>
-            <TouchableOpacity onPress={() => router.push("/(tabs)/profile/edit")} style={styles.iconGlass}><MaterialCommunityIcons name="pencil" size={18} color="#FFFFFF" /></TouchableOpacity>
-            <View style={styles.bannerTopRight}>
-              <TouchableOpacity onPress={pickBanner} style={styles.iconGlass}><MaterialCommunityIcons name="image-plus" size={18} color="#FFFFFF" /></TouchableOpacity>
-              <TouchableOpacity onPress={() => router.push("/settings")} style={styles.iconGlass}><MaterialCommunityIcons name="cog" size={18} color="#FFFFFF" /></TouchableOpacity>
-            </View>
+            {/* 3-LINE SETTINGS = banner menu */}
+            <TouchableOpacity onPress={() => setShowBannerMenu((s) => !s)} style={styles.iconGlass}>
+              <MaterialCommunityIcons name="menu" size={20} color="#FFFFFF" />
+            </TouchableOpacity>
+            {/* SHARE = QR + scanner */}
+            <TouchableOpacity onPress={() => setShowShare(true)} style={styles.iconGlass}>
+              <MaterialCommunityIcons name="qrcode-scan" size={19} color="#FFFFFF" />
+            </TouchableOpacity>
           </View>
+          {showBannerMenu && (
+            <View style={styles.bannerMenu}>
+              <TouchableOpacity onPress={pickBanner} style={styles.bannerMenuBtn}>
+                <MaterialCommunityIcons name="image-plus" size={18} color="#FFFFFF" />
+                <Text style={styles.bannerMenuText}>{banner ? "Change banner" : "Upload banner"}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => { setShowBannerMenu(false); router.push("/(tabs)/profile/edit"); }} style={styles.bannerMenuBtn}>
+                <MaterialCommunityIcons name="pencil" size={18} color="#FFFFFF" />
+                <Text style={styles.bannerMenuText}>Edit profile</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => { setShowBannerMenu(false); router.push("/settings"); }} style={styles.bannerMenuBtn}>
+                <MaterialCommunityIcons name="cog" size={18} color="#FFFFFF" />
+                <Text style={styles.bannerMenuText}>Settings</Text>
+              </TouchableOpacity>
+            </View>
+          )}
           <TouchableOpacity onPress={pickBanner} style={styles.bannerTap} activeOpacity={0.9}>
-            {uploadingBanner ? <ActivityIndicator color="#FFFFFF" /> : !banner ? <Text style={styles.bannerText}>Tap to upload banner</Text> : <Text style={styles.bannerChange}>Change banner</Text>}
+            {uploadingBanner ? <ActivityIndicator color="#FFFFFF" /> : !banner ? <Text style={styles.bannerText}>Tap to upload banner</Text> : null}
           </TouchableOpacity>
         </View>
-        {/* AVATAR — centered, overlapping banner, arranged */}
+        {/* AVATAR — shows YOUR uploaded image, + opens phone folder */}
         <View style={styles.avatarWrap}>
           <TouchableOpacity onPress={pickAvatar} activeOpacity={0.9} style={styles.avatarBtn}>
             {avatar ? <Image key={avatar} source={{ uri: avatar }} style={styles.avatar} /> : <View style={styles.avatarEmpty}><MaterialCommunityIcons name="account" size={44} color="#FFFFFF" /></View>}
@@ -164,7 +207,7 @@ export default function Profile() {
             <View style={styles.avatarPlus}><Text style={styles.avatarPlusText}>+</Text></View>
           </TouchableOpacity>
         </View>
-        <Text style={styles.tapAvatar}>{uploadingAvatar ? "Uploading avatar..." : uploadingBanner ? "Uploading banner..." : "Tap avatar to upload"}</Text>
+        <Text style={styles.tapAvatar}>{uploadingAvatar ? "Uploading avatar..." : uploadingBanner ? "Uploading banner..." : "Tap + to pick from phone"}</Text>
         <Text style={styles.name}>{name}</Text>
         <Text style={styles.uid}>UID: {uid}</Text>
         <Text style={styles.sectionLabel}>Bio</Text>
@@ -204,10 +247,34 @@ export default function Profile() {
           </View>
         ) : <FlatList data={currentList} numColumns={3} scrollEnabled={false} keyExtractor={(i) => i.id} renderItem={renderVideo} contentContainerStyle={styles.videoGrid} />}
       </ScrollView>
+
+      {/* SHARE — QR + scanner + small link to copy under button */}
+      {showShare && (
+        <View style={styles.shareOverlay}>
+          <View style={styles.shareCard}>
+            <View style={styles.shareTop}>
+              <Text style={styles.shareTitle}>Share profile</Text>
+              <TouchableOpacity onPress={() => setShowShare(false)} style={styles.shareClose}><Text style={styles.shareCloseText}>✕</Text></TouchableOpacity>
+            </View>
+            <View style={styles.qrBox}>
+              <MaterialCommunityIcons name="qrcode" size={110} color="#000000" />
+              <Text style={styles.qrName}>@{uid === "—" ? "you" : uid}</Text>
+            </View>
+            <TouchableOpacity onPress={scanQR} style={styles.scanBtn}>
+              <MaterialCommunityIcons name="qrcode-scan" size={18} color="#FFFFFF" />
+              <Text style={styles.scanBtnText}>Scan QR code</Text>
+            </TouchableOpacity>
+            <Text style={styles.shareLinkLabel}>Your profile link — tap to copy</Text>
+            <TouchableOpacity onPress={copyShareLink} style={styles.shareLinkBox}>
+              <Text style={styles.shareLinkText} numberOfLines={1}>{shareLink}</Text>
+              <Text style={styles.copyText}>{copied ? "Copied ✓" : "Copy"}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
     </SafeAreaView>
   );
 }
-
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000000" },
   bannerWrap: { height: 180, backgroundColor: "#111111", overflow: "hidden", position: "relative" },
@@ -215,11 +282,12 @@ const styles = StyleSheet.create({
   bannerEmpty: { width: "100%", height: "100%", backgroundColor: "#0A0A0A" },
   bannerShade: { position: "absolute", top: 0, left: 0, right: 0, height: 56, backgroundColor: "rgba(0,0,0,0.25)" },
   bannerTopRow: { position: "absolute", top: 12, left: 12, right: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "center", zIndex: 2 },
-  bannerTopRight: { flexDirection: "row", gap: 10 },
   iconGlass: { width: 38, height: 38, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.45)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", alignItems: "center", justifyContent: "center" },
+  bannerMenu: { position: "absolute", top: 58, left: 12, backgroundColor: "rgba(0,0,0,0.85)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", borderRadius: 16, padding: 8, zIndex: 3, minWidth: 170 },
+  bannerMenuBtn: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, paddingHorizontal: 8 },
+  bannerMenuText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
   bannerTap: { position: "absolute", left: 0, right: 0, bottom: 18, alignItems: "center", zIndex: 1 },
   bannerText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
-  bannerChange: { color: "#FFFFFF", fontSize: 12, fontWeight: "700", backgroundColor: "rgba(0,0,0,0.55)", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, overflow: "hidden" },
   avatarWrap: { alignItems: "center", marginTop: -56, zIndex: 3 },
   avatarBtn: { width: 116, height: 116, borderRadius: 999, borderWidth: 4, borderColor: "#FFFFFF", overflow: "hidden", backgroundColor: "#1A1A1A", position: "relative" },
   avatar: { width: "100%", height: "100%" },
@@ -264,4 +332,18 @@ const styles = StyleSheet.create({
   videoThumbEmpty: { alignItems: "center", justifyContent: "center" },
   videoLikes: { position: "absolute", bottom: 8, left: 8, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 6, paddingVertical: 3, borderRadius: 999 },
   videoLikesText: { color: "#FFFFFF", fontSize: 11, fontWeight: "700" },
+  shareOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.70)", alignItems: "center", justifyContent: "flex-end", padding: 18 },
+  shareCard: { width: "100%", backgroundColor: "#111111", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", borderRadius: 24, padding: 18 },
+  shareTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  shareTitle: { color: "#FFFFFF", fontSize: 18, fontWeight: "900" },
+  shareClose: { width: 32, height: 32, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.10)", alignItems: "center", justifyContent: "center" },
+  shareCloseText: { color: "#FFFFFF", fontSize: 14, fontWeight: "900" },
+  qrBox: { alignItems: "center", backgroundColor: "#FFFFFF", borderRadius: 18, paddingVertical: 18, marginTop: 16 },
+  qrName: { color: "#000000", fontSize: 13, fontWeight: "800", marginTop: 8 },
+  scanBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#000000", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", paddingVertical: 13, borderRadius: 999, marginTop: 12 },
+  scanBtnText: { color: "#FFFFFF", fontSize: 14, fontWeight: "900" },
+  shareLinkLabel: { color: "#AAAAAA", fontSize: 12, fontWeight: "700", marginTop: 14, textAlign: "center" },
+  shareLinkBox: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "rgba(255,255,255,0.07)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", borderRadius: 999, paddingHorizontal: 14, paddingVertical: 12, marginTop: 8 },
+  shareLinkText: { color: "#FFFFFF", fontSize: 13, flex: 1, marginRight: 8 },
+  copyText: { color: "#FFFFFF", fontSize: 13, fontWeight: "900" },
 });
