@@ -37,30 +37,34 @@ export default function TabsLayout() {
         <Animated.View style={[{ transform: [{ scale }] }, styles.tabInner]}>
           {isCreate ? (
             <View style={styles.createGlass}>
+              <BlurView intensity={40} tint="light" style={StyleSheet.absoluteFill} />
+              <View style={styles.glassShine} />
               <MaterialCommunityIcons name="plus" size={26} color="#000000" />
             </View>
           ) : (
-            <BlurView intensity={active ? 50 : 20} tint="dark" style={[styles.iconGlass, active && styles.iconGlassActive]}>
+            <View style={[styles.iconGlass, active && styles.iconGlassActive]}>
+              <BlurView intensity={active ? 60 : 30} tint="dark" style={StyleSheet.absoluteFill} />
+              <View style={styles.glassShine} />
               <MaterialCommunityIcons
                 name={active ? activeIcon : icon}
                 size={24}
                 color={active ? "#FFFFFF" : "#AAAAAA"}
               />
-            </BlurView>
+            </View>
           )}
           <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{label}</Text>
         </Animated.View>
       </Pressable>
     );
   }
-
   return (
     <View style={styles.container}>
       <View style={styles.slot}>
         <Slot />
       </View>
 
-      <BlurView intensity={60} tint="dark" style={[styles.barWrap, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+      <BlurView intensity={80} tint="dark" style={[styles.barWrap, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+        <View style={styles.barGlassShine} />
         <View style={styles.bar}>
           <TabButton label={t("home")} icon="home-outline" activeIcon="home" path="/(tabs)" />
           <TabButton label={t("explore")} icon="magnify" activeIcon="magnify" path="/(tabs)/explore" />
@@ -77,9 +81,18 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000000" },
   slot: { flex: 1 },
   barWrap: {
-    backgroundColor: "rgba(255,255,255,0.06)",
+    backgroundColor: "rgba(0,0,0,0.20)",
     borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.22)",
+    borderTopColor: "rgba(255,255,255,0.15)",
+    overflow: "hidden",
+  },
+  barGlassShine: {
+    position: "absolute",
+    top: 0,
+    left: 30,
+    right: 30,
+    height: 1,
+    backgroundColor: "rgba(255,255,255,0.40)",
   },
   bar: {
     flexDirection: "row",
@@ -96,13 +109,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 999,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    backgroundColor: "rgba(255,255,255,0.04)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
+    borderColor: "rgba(255,255,255,0.15)",
     overflow: "hidden",
   },
   iconGlassActive: {
-    backgroundColor: "rgba(255,255,255,0.16)",
+    backgroundColor: "rgba(255,255,255,0.12)",
     borderColor: "rgba(255,255,255,0.35)",
     shadowColor: "#FFFFFF",
     shadowOpacity: 0.25,
@@ -110,21 +123,32 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 6,
   },
+  glassShine: {
+    position: "absolute",
+    top: 2,
+    left: 10,
+    right: 10,
+    height: 8,
+    backgroundColor: "rgba(255,255,255,0.25)",
+    borderRadius: 999,
+    opacity: 0.6,
+  },
   createGlass: {
     width: 52,
     height: 52,
     borderRadius: 999,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "rgba(255,255,255,0.92)",
     alignItems: "center",
     justifyContent: "center",
     marginTop: -16,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.6)",
+    borderColor: "rgba(255,255,255,0.60)",
     shadowColor: "#FFFFFF",
     shadowOpacity: 0.35,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
     elevation: 10,
+    overflow: "hidden",
   },
   tabLabel: { color: "#888888", fontSize: 10, fontWeight: "700" },
   tabLabelActive: { color: "#FFFFFF" },
