@@ -4,7 +4,6 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { useAudioPlayer } from "expo-audio";
 import { uploadVideoToServer, uploadThumbnailToServer } from "../../lib/upload";
 import { useLanguage } from "../../lib/language";
 
@@ -72,7 +71,7 @@ export default function CreateTab() {
   }, []);
   const selectedTrack = loopaMusic.find((m) => m.title === music) ?? loopaMusic[0];
   const musicUrl = selectedTrack?.url ?? null;
-  const musicPlayer = useAudioPlayer(musicUrl ?? "");
+  const musicPlayer = useVideoPlayer(musicUrl ?? "", (p) => { p.loop = true; p.muted = false; });
 
   useEffect(() => {
     if (params.videoUri && typeof params.videoUri === "string") setVideoUri(params.videoUri);
