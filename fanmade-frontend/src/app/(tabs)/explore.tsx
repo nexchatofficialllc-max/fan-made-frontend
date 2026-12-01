@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useWindowDimensions } from "react-native";
 import {
+  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -19,6 +20,8 @@ import ShareSheet from "../../components/ShareSheet";
 import { toggleSave } from "../../lib/saved";
 import { useLanguage } from "../../lib/language";
 
+const WORKER = "https://fan-made-backend.nexchatofficialllc.workers.dev";
+
 function tr(t: (k: string) => string, key: string, fallback: string) {
   const v = t(key);
   return v === key ? fallback : v;
@@ -33,33 +36,48 @@ const CATEGORIES = [
   { value: "Gaming", key: "catGaming", fallback: "Gaming" },
 ];
 
-type RealVideo = { id: string; title: string; creator: string; views: string; category: string; uri: string };
+type RealVideo = { id: string; title: string; creator: string; views: string; category: string; uri: string; type: string; likes: number; comments: number };
 
-function DiscoverPreview({ uri, active }: { uri: string; active: boolean }) {
+function isImageUri(uri: string) {
+  const u = (uri || "").toLowerCase();
+  return u.endsWith(".jpg") || u.endsWith(".jpeg") || u.endsWith(".png") || u.endsWith(".webp") || u.endsWith(".heic") || u.endsWith(".gif") || u.includes(".jpg") || u.includes(".jpeg") || u.includes(".png") || u.includes(".webp") || u.includes("image-") || u.includes("image");
+}
+
+function DiscoverPreview({ uri, type, active }: { uri: string; type: string; active: boolean }) {
   const { t } = useLanguage();
   const [finished, setFinished] = React.useState(false);
-  const player = useVideoPlayer(uri, (videoPlayer) => { videoPlayer.loop = false; videoPlayer.muted = true; });
+  const isImage = type === "image" || isImageUri(uri);
+  const player = useVideoPlayer(!isImage ? uri : "", (videoPlayer) => { videoPlayer.loop = false; videoPlayer.muted = true; });
   React.useEffect(() => {
+    if (isImage) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     if (active && !finished) {
       try { player.currentTime = 0; player.play(); } catch {}
       timer = setTimeout(() => { player.pause(); setFinished(true); }, 5000);
     } else { player.pause(); }
     return () => { if (timer) clearTimeout(timer); player.pause(); };
-  }, [active, finished, player]);
+  }, [active, finished, player, isImage]);
   return (
     <View style={styles.thumbnail}>
-      <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />
-      {!active || finished ? (
+      {isImage ? (
+        <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+      ) : (
+        <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />
+      )}
+      {isImage ? (
+        <View style={styles.previewOverlay}>
+          <MaterialCommunityIcons name="image" size={24} color="#FFFFFF" />
+          <Text style={styles.previewLabel}>{tr(t, "imagePreview", "Photo")}</Text>
+        </View>
+      ) : (!active || finished ? (
         <View style={styles.previewOverlay}>
           <MaterialCommunityIcons name="play" size={24} color="#FFFFFF" />
           <Text style={styles.previewLabel}>{finished ? tr(t, "previewEnded", "Preview ended · Tap to watch") : tr(t, "videoPreview", "Video preview")}</Text>
         </View>
-      ) : null}
+      ) : null)}
     </View>
   );
 }
-
 export default function ExploreScreen() {
   const { t } = useLanguage();
   const [search, setSearch] = React.useState("");
@@ -81,9 +99,32 @@ export default function ExploreScreen() {
       setLoading(true);
       setIsOffline(false);
       try {
-        await new Promise((r) => setTimeout(r, 600));
-        setVideos([]);
-        setCreators([]);
+        const res = await fetch(`${WORKER}/videos`);
+        const data = await res.json();
+        const list = Array.isArray(data) ? data : data?.videos || data?.posts || [];
+        const mapped: RealVideo[] = list
+          .filter((p: any) => p?.videoUrl || p?.url)
+          .map((p: any, i: number) => {
+            const uri = String(p.videoUrl || p.url);
+            const type = String(p.type || (isImageUri(uri) ? "image" : "video"));
+            return {
+              id: String(p.id ?? i),
+              title: String(p.overlayText || p.desc || "Loopa video").slice(0, 80),
+              creator: String(p.creator || p.author || p.tagged || "you").replace("@", ""),
+              views: String(p.views || p.viewCount || 0) + " views",
+              category: String(p.category || "Anime"),
+              uri,
+              type,
+              likes: Number(p.likes || p.likeCount || 0),
+              comments: Number(p.comments || p.commentCount || 0),
+            };
+          });
+        setVideos(mapped);
+        const seen = new Map<string, { id: string; name: string; bio: string }>();
+        mapped.forEach((v) => {
+          if (!seen.has(v.creator)) seen.set(v.creator, { id: v.creator, name: v.creator, bio: "@" + v.creator });
+        });
+        setCreators(Array.from(seen.values()));
       } catch {
         setIsOffline(true);
         setVideos([]);
@@ -91,8 +132,6 @@ export default function ExploreScreen() {
       setLoading(false);
     }
     loadExplore();
-    const tm = setTimeout(() => setLoading(false), 2500);
-    return () => clearTimeout(tm);
   }, []);
 
   const [currentUserId] = React.useState("current-user-id");
@@ -136,7 +175,6 @@ export default function ExploreScreen() {
       </View>
     );
   }
-
   return (
     <SafeAreaView style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]} edges={["top", "bottom"]}>
       <ScrollView showsVerticalScrollIndicator={false} onScroll={(e) => setScrollY(e.nativeEvent.contentOffset.y)} onLayout={(e) => setViewportHeight(e.nativeEvent.layout.height)} scrollEventThrottle={100} contentContainerStyle={[styles.scroll, { paddingBottom: 120 + insets.bottom }]}>
@@ -183,7 +221,6 @@ export default function ExploreScreen() {
             <Text style={styles.emptyDescription}>{search || selectedCategory !== "All" ? tr(t, "tryAnother", "Try another search or choose a different category.") : isOffline ? tr(t, "connectToLoad", "Connect to internet to load videos.") : tr(t, "beFirst", "Be the first to post a video on Loopa.")}</Text>
           </View>
         )}
-
         {filteredTrending.map((item) => {
           const isLiked = likedIds.includes(item.id);
           const isSaved = savedIds.includes(item.id);
@@ -195,11 +232,11 @@ export default function ExploreScreen() {
               <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
               <LinearGradient colors={["rgba(255,255,255,0.14)", "rgba(255,255,255,0.03)", "rgba(0,0,0,0.45)"]} locations={[0, 0.35, 1]} style={StyleSheet.absoluteFill} />
               <TouchableOpacity activeOpacity={0.82} style={styles.watchArea} onPress={() => router.push({ pathname: "/watch", params: { uri: item.uri, title: item.title, creator: item.creator } })}>
-                <DiscoverPreview uri={item.uri} active={activePreviewId === item.id} />
+                <DiscoverPreview uri={item.uri} type={item.type} active={activePreviewId === item.id} />
                 <View style={styles.cardInfo}>
                   <Text style={styles.cardTitle}>{item.title}</Text>
-                  <Text style={styles.creator}>{item.creator}</Text>
-                  <Text style={styles.views}>{item.views}</Text>
+                  <Text style={styles.creator}>@{item.creator}</Text>
+                  <Text style={styles.views}>{item.views} • {item.type === "image" ? "Photo" : "Video"}</Text>
                   <View style={styles.cardBottom}><Text style={styles.tag}>{item.category.toUpperCase()}</Text></View>
                 </View>
               </TouchableOpacity>
@@ -255,7 +292,6 @@ export default function ExploreScreen() {
     </SafeAreaView>
   );
 }
-
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000000" },
   scroll: { paddingHorizontal: 18, paddingBottom: 30 },
