@@ -35,7 +35,6 @@ const FALLBACK_MUSIC: LoopaTrack[] = [
   { id: "loopa-beat", title: "Loopa Beat", artist: "Loopa", url: `${WORKER}/music/loopa-beat` },
   { id: "loopa-anime", title: "Loopa Anime", artist: "Loopa", url: `${WORKER}/music/loopa-anime` },
 ];
-
 export default function CreateTab() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -55,6 +54,7 @@ export default function CreateTab() {
   const [showEditor, setShowEditor] = useState(false);
   const [panel, setPanel] = useState<null | "filters" | "effect" | "music" | "text">(null);
   const [loopaMusic, setLoopaMusic] = useState<LoopaTrack[]>(FALLBACK_MUSIC);
+
   useEffect(() => {
     (async () => {
       try {
@@ -70,6 +70,7 @@ export default function CreateTab() {
       } catch {}
     })();
   }, []);
+
   const selectedTrack = loopaMusic.find((m) => m.title === music) ?? loopaMusic[0];
   const musicUrl = selectedTrack?.url ?? null;
   const musicPlayer = useVideoPlayer(musicUrl ?? "", (p) => { p.loop = true; p.muted = false; });
@@ -87,15 +88,12 @@ export default function CreateTab() {
     }
   }, [params.videoUri, params.media]);
 
-  // FIX STUCK VIDEO: when videoUri changes, replace player source
   useEffect(() => {
     if (videoUri && isVideoUri(videoUri)) {
       try { (previewPlayer as any).replace?.(videoUri); } catch {}
       try { (previewPlayer as any).replaceAsync?.(videoUri); } catch {}
       try { previewPlayer.play(); } catch {}
-    } else {
-      try { previewPlayer.pause(); } catch {}
-    }
+    } else { try { previewPlayer.pause(); } catch {} }
   }, [videoUri, previewPlayer]);
 
   useEffect(() => {
@@ -109,7 +107,6 @@ export default function CreateTab() {
       }
     } catch {}
   }, [showEditor, music, musicUrl, previewPlayer, musicPlayer]);
-
   function filterOverlayColor() {
     if (filter === "Black & White") return "rgba(255,255,255,0.15)";
     if (filter === "Warm") return "rgba(255,200,100,0.15)";
@@ -132,16 +129,38 @@ export default function CreateTab() {
     setPosting(true); setToast(t("uploading"));
     try {
       try { musicPlayer.pause(); } catch {}
-      const saved = isVideoUri(videoUri) ? await uploadVideoToServer(videoUri) : await uploadThumbnailToServer(videoUri);
-      console.log("Saved:", saved, { filter, music, effect, desc, tagged, overlayText });
+      const uploaded = isVideoUri(videoUri) ? await uploadVideoToServer(videoUri) : await uploadThumbnailToServer(videoUri);
+      const rawUrl = typeof uploaded === "string" ? uploaded : uploaded?.url || uploaded?.fileUrl || uploaded?.key || "";
+      console.log("UPLOAD RESULT:", JSON.stringify(uploaded)?.slice(0, 500));
+      if (!rawUrl) {
+        setPosting(false); setToast("");
+        Alert.alert("Upload failed", "Worker gave no file URL. Upload did not save.");
+        return;
+      }
+      const fileUrl = rawUrl.startsWith("http") ? rawUrl : `${WORKER}/file?key=${encodeURIComponent(rawUrl)}`;
+      const post = {
+        id: Date.now().toString(),
+        url: fileUrl, videoUrl: fileUrl, thumbnail: fileUrl,
+        type: isVideoUri(videoUri) ? "video" : "image",
+        desc, hashtags, filter, music, effect, overlayText, tagged,
+        createdAt: new Date().toISOString(),
+      };
+      const saveRes = await fetch(`${WORKER}/posts`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(post) });
+      const saveText = await saveRes.text();
+      console.log("SAVE /posts:", saveRes.status, saveText.slice(0, 500));
+      if (!saveRes.ok) {
+        setPosting(false); setToast("");
+        Alert.alert("Save failed", saveText.slice(0, 300) || "Worker did not save post");
+        return;
+      }
+      try { await fetch(`${WORKER}/videos`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(post) }); } catch {}
       setToast(t("uploaded")); setPosting(false);
-      setTimeout(() => { setToast(""); router.push("/(tabs)"); }, 5000);
+      setTimeout(() => { setToast(""); router.push("/(tabs)"); }, 1000);
     } catch (e: any) {
       setToast(""); setPosting(false);
       Alert.alert(t("uploadFailed"), e?.message || t("uploadFailedMsg"));
     }
   }
-  // ============ EDITOR ============
   if (showEditor) {
     return (
       <SafeAreaView style={[styles.editorContainer, { paddingTop: insets.top }]} edges={["top"]}>
@@ -158,7 +177,6 @@ export default function CreateTab() {
           {effect === "Blur" && <View style={styles.blurOverlay} pointerEvents="none" />}
           {!!overlayText && <Text style={styles.editorOverlayText}>{overlayText}</Text>}
           <Text style={styles.musicBadge}>{music === "Original Sound" ? "♪ Original Sound" : `♫ ${music} • Loopa`}</Text>
-
           <View style={styles.editorTop}>
             <TouchableOpacity onPress={() => { setPanel(null); try { musicPlayer.pause(); } catch {}; setShowEditor(false); }} style={styles.doneBtn}>
               <Text style={styles.doneBtnText}>Done</Text>
@@ -224,7 +242,6 @@ export default function CreateTab() {
       </SafeAreaView>
     );
   }
-  // ============ UPLOAD SCREEN ============
   return (
     <SafeAreaView style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]} edges={["top", "bottom"]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
@@ -233,12 +250,10 @@ export default function CreateTab() {
           <Text style={styles.title}>{t("create")}</Text>
           <TouchableOpacity onPress={() => safeBack(router)}><Text style={styles.next}>{t("cancel")}</Text></TouchableOpacity>
         </View>
-
         <TouchableOpacity style={styles.pickBtn} onPress={() => router.push({ pathname: "/create/media-picker", params: { type: "Videos" } })}>
           <MaterialCommunityIcons name="play" size={20} color="#000000" />
           <Text style={styles.pickBtnText}>{videoUri ? t("changeVideo") : t("pickVideo")}</Text>
         </TouchableOpacity>
-
         <View style={styles.topRow}>
           <View style={styles.leftCol}>
             <View style={styles.previewBox}>
@@ -257,12 +272,10 @@ export default function CreateTab() {
             </View>
             <Text style={styles.previewLabel}>{t("preview")} • {filter} • {music} • {effect}</Text>
           </View>
-
           <View style={styles.rightCol}>
             <Text style={styles.label}>{t("description")}</Text>
             <TextInput value={desc} onChangeText={setDesc} placeholder={`${t("description")} + #hashtags`} placeholderTextColor="#AAAAAA" style={styles.input} multiline />
             {hashtags.length > 0 && <Text style={styles.joinedHashtags}>{hashtags.map((h) => `#${h}`).join(" ")}</Text>}
-
             <Text style={styles.label}>Fami {t("suggests")}</Text>
             <View style={styles.famiRow}>
               {famiTags.map((tag) => (
@@ -271,19 +284,16 @@ export default function CreateTab() {
                 </TouchableOpacity>
               ))}
             </View>
-
             <Text style={styles.label}>{t("tagSomeone")}</Text>
             <TextInput value={tagged} onChangeText={setTagged} placeholder="@username" placeholderTextColor="#AAAAAA" style={styles.input} />
           </View>
         </View>
       </ScrollView>
-
       <View style={styles.bottom}>
         <TouchableOpacity style={[styles.postBtn, posting && styles.postBtnDisabled]} onPress={onPost} disabled={posting}>
           <Text style={styles.postBtnText}>{posting ? t("uploading") : t("postBtn")}</Text>
         </TouchableOpacity>
       </View>
-
       {toast !== "" && (<View style={styles.toast}><Text style={styles.toastText}>{toast}</Text></View>)}
     </SafeAreaView>
   );
@@ -329,25 +339,25 @@ const styles = StyleSheet.create({
   sparkle: { position: "absolute", top: 80, left: 0, right: 0, textAlign: "center", fontSize: 26 },
   blurOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(255,255,255,0.10)" },
   editorOverlayText: { position: "absolute", top: "38%", left: 0, right: 0, textAlign: "center", color: "#FFFFFF", fontSize: 22, fontWeight: "900", textShadowColor: "#000000", textShadowRadius: 8 },
-  musicBadge: { position: "absolute", bottom: 18, left: 16, color: "#FFFFFF", fontSize: 12, fontWeight: "800", backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, overflow: "hidden" },
-  editorTop: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", paddingHorizontal: 12, paddingTop: 8 },
+  musicBadge: { position: "absolute", bottom: 110, left: 16, color: "#FFFFFF", fontSize: 12, fontWeight: "800", backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, overflow: "hidden" },
+  editorTop: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", padding: 12 },
   doneBtn: { backgroundColor: "#FFFFFF", borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10 },
   doneBtnText: { color: "#000000", fontSize: 14, fontWeight: "900" },
   toolsCol: { gap: 10, alignItems: "center" },
-  toolBtn: { width: 62, height: 62, borderRadius: 31, backgroundColor: "rgba(0,0,0,0.55)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", alignItems: "center", justifyContent: "center", gap: 2 },
+  toolBtn: { alignItems: "center", backgroundColor: "rgba(0,0,0,0.55)", borderWidth: 1, borderColor: "rgba(255,255,255,0.3)", borderRadius: 14, paddingHorizontal: 10, paddingVertical: 8, minWidth: 64 },
   toolBtnActive: { backgroundColor: "#FFFFFF" },
-  toolText: { color: "#FFFFFF", fontSize: 9, fontWeight: "800" },
+  toolText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800", marginTop: 2 },
   toolTextActive: { color: "#000000" },
-  panel: { position: "absolute", bottom: 18, left: 12, right: 88, backgroundColor: "rgba(0,0,0,0.75)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", borderRadius: 16, padding: 12, flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  musicPanel: { maxHeight: 260 },
-  panelTitle: { color: "#FFFFFF", fontSize: 13, fontWeight: "900", width: "100%", marginBottom: 4 },
-  optionChip: { backgroundColor: "rgba(255,255,255,0.12)", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8 },
+  panel: { position: "absolute", bottom: 20, left: 16, right: 16, backgroundColor: "rgba(0,0,0,0.75)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", borderRadius: 16, padding: 12, flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  musicPanel: { flexDirection: "column", maxHeight: 280 },
+  panelTitle: { color: "#FFFFFF", fontSize: 14, fontWeight: "900", marginBottom: 8 },
+  optionChip: { backgroundColor: "rgba(255,255,255,0.12)", borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
   optionChipActive: { backgroundColor: "#FFFFFF" },
-  optionText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
+  optionText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
   optionTextActive: { color: "#000000" },
-  musicRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, paddingHorizontal: 8, borderRadius: 12, width: "100%" },
-  musicTitle: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
-  musicArtist: { color: "#AAAAAA", fontSize: 11 },
+  musicRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, paddingHorizontal: 10, borderRadius: 12 },
+  musicTitle: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
+  musicArtist: { color: "rgba(255,255,255,0.7)", fontSize: 12 },
   check: { color: "#000000", fontSize: 16, fontWeight: "900" },
-  textInput: { backgroundColor: "rgba(255,255,255,0.10)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, color: "#FFFFFF", fontSize: 14, width: "100%" },
+  textInput: { flex: 1, backgroundColor: "rgba(255,255,255,0.12)", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, color: "#FFFFFF", fontSize: 14, minWidth: "100%" },
 });
