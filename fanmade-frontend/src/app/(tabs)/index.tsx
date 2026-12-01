@@ -1,7 +1,7 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter, useFocusEffect } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { BlurView } from "expo-blur";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -21,6 +21,7 @@ type VideoItem = {
   id: string;
   uri: string;
   type: string;
+  music: string;
   creator: string;
   title: string;
   description: string;
@@ -35,25 +36,99 @@ function FeedVideo({ item, active, isLiked, isSaved, onLike, onComment, onShare,
   const { t } = useLanguage();
   const { height } = useWindowDimensions();
   const isImage = item.type === "image" || isImageUri(item.uri);
+  const [paused, setPaused] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [showSound, setShowSound] = useState(false);
+  const [seekFlash, setSeekFlash] = useState<null | "back" | "forward">(null);
+  const [showPauseIcon, setShowPauseIcon] = useState(false);
+  const flashTimer = useRef<any>(null);
+  const pauseTimer = useRef<any>(null);
+
   const player = useVideoPlayer(!isImage ? item.uri : "", (p: any) => {
     p.loop = true;
-    p.muted = true;
+    p.muted = false;
   });
 
   useEffect(() => {
     if (isImage) return;
-    if (active) player.play();
-    else player.pause();
-  }, [active, player, isImage]);
+    if (active && !paused) { try { player.play(); } catch {} }
+    else { try { player.pause(); } catch {} }
+  }, [active, paused, player, isImage]);
+
+  useEffect(() => {
+    try { player.muted = muted; } catch {}
+  }, [muted, player]);
+
+  function seekBy(delta: number) {
+    if (isImage) return;
+    try {
+      if (typeof (player as any).seekBy === "function") (player as any).seekBy(delta);
+      else (player as any).currentTime = Math.max(0, (player as any).currentTime + delta);
+    } catch {
+      try { (player as any).currentTime = Math.max(0, (player as any).currentTime + delta); } catch {}
+    }
+    setSeekFlash(delta < 0 ? "back" : "forward");
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setSeekFlash(null), 600);
+  }
+
+  function togglePause() {
+    if (isImage) return;
+    const next = !paused;
+    setPaused(next);
+    try { if (next) player.pause(); else player.play(); } catch {}
+    setShowPauseIcon(true);
+    if (pauseTimer.current) clearTimeout(pauseTimer.current);
+    pauseTimer.current = setTimeout(() => setShowPauseIcon(false), 800);
+  }
+
+  function toggleMute() {
+    const next = !muted;
+    setMuted(next);
+    try { player.muted = next; } catch {}
+  }
+
+  const musicLabel = item.music && item.music !== "" ? item.music : "Original Sound";
+  const soundText = musicLabel === "Original Sound" ? "♪ Original Sound" : `♫ ${musicLabel} • Loopa`;
   return (
     <View style={[styles.videoPage, { height }]}>
       {isImage ? (
-        <Image source={{ uri: item.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+        <Image source={{ uri: item.uri }} style={StyleSheet.absoluteFill} resizeMode="contain" />
       ) : (
-        <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />
+        <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} />
       )}
       <View style={styles.darkOverlay} />
-      <View style={[styles.videoInfo, { bottom: 105 + bottomOffset }]}>
+      <View style={styles.tapZones}>
+        <Pressable style={styles.tapSide} onPress={() => seekBy(-10)} />
+        <Pressable style={styles.tapCenter} onPress={togglePause} />
+        <Pressable style={styles.tapSide} onPress={() => seekBy(10)} />
+      </View>
+      {seekFlash === "back" && (
+        <View style={[styles.seekFlash, styles.seekLeft]}><Text style={styles.seekText}>◀◀ 10s</Text></View>
+      )}
+      {seekFlash === "forward" && (
+        <View style={[styles.seekFlash, styles.seekRight]}><Text style={styles.seekText}>10s ▶▶</Text></View>
+      )}
+      {showPauseIcon && (
+        <View style={styles.pauseOverlay}>
+          <MaterialCommunityIcons name={paused ? "play" : "pause"} size={64} color="#FFFFFF" />
+        </View>
+      )}
+      <Pressable style={[styles.soundBar, { bottom: 185 + bottomOffset }]} onPress={() => setShowSound((s) => !s)}>
+        <Text style={styles.soundBarText} numberOfLines={1}>{soundText}</Text>
+        <MaterialCommunityIcons name={showSound ? "chevron-down" : "chevron-up"} size={18} color="#FFFFFF" />
+      </Pressable>
+      {showSound && (
+        <View style={[styles.soundPanel, { bottom: 225 + bottomOffset }]}>
+          <Text style={styles.soundPanelTitle}>{soundText}</Text>
+          <Text style={styles.soundPanelSub}>{musicLabel === "Original Sound" ? "This video's own sound" : "Picked Loopa sound"}</Text>
+          <Pressable style={styles.soundPanelBtn} onPress={toggleMute}>
+            <MaterialCommunityIcons name={muted ? "volume-off" : "volume-high"} size={18} color="#000000" />
+            <Text style={styles.soundPanelBtnText}>{muted ? "Unmute" : "Mute"}</Text>
+          </Pressable>
+        </View>
+      )}
+      <View style={[styles.videoInfo, { bottom: 105 + bottomOffset }]} pointerEvents="none">
         <Text style={styles.creator}>@{item.creator}</Text>
         <Text style={styles.title}>{item.title}</Text>
         <Text style={styles.description}>{item.description}</Text>
@@ -79,6 +154,13 @@ function FeedVideo({ item, active, isLiked, isSaved, onLike, onComment, onShare,
             <MaterialCommunityIcons name="share-variant-outline" size={26} color="#FFFFFF" />
           </View>
           <Text style={styles.actionText}>{tr(t, "share", "Share")}</Text>
+        </Pressable>
+        <Pressable style={styles.actionButton} onPress={() => setShowSound((s) => !s)}>
+          <View style={styles.glassAction}>
+            <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
+            <MaterialCommunityIcons name="music" size={26} color="#FFFFFF" />
+          </View>
+          <Text style={styles.actionText}>Sound</Text>
         </Pressable>
         <Pressable style={styles.actionButton} onPress={onSave}>
           <View style={[styles.glassAction, isSaved && styles.glassActionActive]}>
@@ -118,6 +200,7 @@ export default function HomeScreen() {
           id: String(p.id ?? Date.now()),
           uri: String(p.videoUrl || p.url),
           type: String(p.type || (isImageUri(String(p.videoUrl || p.url)) ? "image" : "video")),
+          music: String(p.music || "Original Sound"),
           creator: String(p.creator || p.author || p.tagged || "you").replace("@", ""),
           title: String(p.overlayText || p.desc || "Loopa video").slice(0, 80),
           description: String(p.desc || "") + (p.hashtags?.length ? " " + p.hashtags.map((h: string) => `#${h}`).join(" ") : ""),
@@ -236,4 +319,19 @@ const styles = StyleSheet.create({
   emptyWrap: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 },
   emptyTitle: { color: "#FFFFFF", fontSize: 22, fontWeight: "900" },
   emptyText: { color: "#AAAAAA", fontSize: 13, marginTop: 8, textAlign: "center" },
+  tapZones: { ...StyleSheet.absoluteFill, flexDirection: "row" },
+  tapSide: { flex: 1 },
+  tapCenter: { flex: 1.2 },
+  seekFlash: { position: "absolute", top: "42%", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.55)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)" },
+  seekLeft: { left: 24 },
+  seekRight: { right: 24 },
+  seekText: { color: "#FFFFFF", fontSize: 14, fontWeight: "900" },
+  pauseOverlay: { position: "absolute", top: "42%", alignSelf: "center", width: 96, height: 96, borderRadius: 48, backgroundColor: "rgba(0,0,0,0.45)", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)" },
+  soundBar: { position: "absolute", left: 18, right: 90, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.45)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
+  soundBarText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700", flex: 1 },
+  soundPanel: { position: "absolute", left: 18, right: 90, padding: 14, borderRadius: 18, backgroundColor: "rgba(0,0,0,0.75)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
+  soundPanelTitle: { color: "#FFFFFF", fontSize: 14, fontWeight: "900" },
+  soundPanelSub: { color: "rgba(255,255,255,0.75)", fontSize: 12, marginTop: 4 },
+  soundPanelBtn: { marginTop: 12, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#FFFFFF", paddingVertical: 10, borderRadius: 999 },
+  soundPanelBtnText: { color: "#000000", fontSize: 13, fontWeight: "900" },
 });
