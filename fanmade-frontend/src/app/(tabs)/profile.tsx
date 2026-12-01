@@ -164,7 +164,7 @@ export default function Profile() {
             <View style={styles.avatarPlus}><Text style={styles.avatarPlusText}>+</Text></View>
           </TouchableOpacity>
         </View>
-        <Text style={styles.tapAvatar}>{uploadingAvatar ? "Uploading avatar to R2..." : uploadingBanner ? "Uploading banner to R2..." : "Tap avatar to upload"}</Text>
+        <Text style={styles.tapAvatar}>{uploadingAvatar ? "Uploading avatar..." : uploadingBanner ? "Uploading banner..." : "Tap avatar to upload"}</Text>
         <Text style={styles.name}>{name}</Text>
         <Text style={styles.uid}>UID: {uid}</Text>
         <Text style={styles.sectionLabel}>Bio</Text>
