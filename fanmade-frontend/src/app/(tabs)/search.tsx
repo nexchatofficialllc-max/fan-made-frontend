@@ -57,8 +57,9 @@ export default function SearchScreen() {
         </View>
 
         <View style={styles.searchBox}>
-          <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
-          <LinearGradient colors={["rgba(255,255,255,0.18)", "rgba(255,255,255,0.05)", "rgba(0,0,0,0.55)"]} locations={[0, 0.35, 1]} style={StyleSheet.absoluteFill} />
+          <BlurView intensity={80} tint="dark" style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={["rgba(255,255,255,0.14)", "rgba(255,255,255,0.03)", "rgba(0,0,0,0.35)"]} locations={[0, 0.35, 1]} style={StyleSheet.absoluteFill} />
+          <View style={styles.glassShine} />
           <MaterialCommunityIcons name="magnify" size={24} color="#FFFFFF" />
           <TextInput value={query} onChangeText={setQuery} placeholder={tr(t, "searchLoopa", "Search LOOPA")} placeholderTextColor="#888888" style={styles.input} autoCapitalize="none" autoCorrect={false} returnKeyType="search" />
           {query.length > 0 && (
@@ -90,6 +91,8 @@ export default function SearchScreen() {
               <Text style={styles.sectionTitle}>{tr(t, "creators", "Creators")}</Text>
               {realCreators.map((c) => (
                 <Pressable key={c.id} style={styles.creatorCard} onPress={() => router.push("/profile")}>
+                  <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
+                  <View style={styles.glassShine} />
                   <View style={styles.creatorAvatar}>
                     <Text style={styles.creatorAvatarText}>{c.name[0].toUpperCase()}</Text>
                   </View>
@@ -102,12 +105,13 @@ export default function SearchScreen() {
               ))}
             </>
           )}
-
           {realVideos.length > 0 && (
             <>
               <Text style={styles.sectionTitle}>{tr(t, "videos", "Videos")}</Text>
               {realVideos.map((item) => (
                 <Pressable key={item.id} style={styles.videoCard} onPress={() => router.push({ pathname: "/watch", params: { uri: item.uri, title: item.title, creator: item.creator } })}>
+                  <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
+                  <View style={styles.glassShine} />
                   <View style={styles.videoThumb}>
                     <MaterialCommunityIcons name="play" size={24} color="#FFFFFF" />
                   </View>
@@ -133,18 +137,19 @@ const styles = StyleSheet.create({
   content: { flex: 1, paddingHorizontal: 20, paddingTop: 24 },
   smallLabel: { color: "#AAAAAA", fontSize: 12, fontWeight: "800", letterSpacing: 2 },
   title: { color: "#FFFFFF", fontSize: 32, fontWeight: "800", marginTop: 6, marginBottom: 24 },
-  searchBox: { height: 52, borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", backgroundColor: "rgba(0,0,0,0.35)", flexDirection: "row", alignItems: "center", paddingHorizontal: 14, gap: 10 },
+  searchBox: { height: 52, borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.15)", backgroundColor: "rgba(255,255,255,0.04)", flexDirection: "row", alignItems: "center", paddingHorizontal: 14, gap: 10 },
   input: { flex: 1, color: "#FFFFFF", fontSize: 16 },
   hint: { color: "#AAAAAA", fontSize: 13, marginTop: 12 },
   results: { flex: 1, marginTop: 16 },
   sectionTitle: { color: "#FFFFFF", fontSize: 17, fontWeight: "800", marginTop: 16, marginBottom: 10 },
-  creatorCard: { flexDirection: "row", alignItems: "center", padding: 12, marginBottom: 8, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: "rgba(255,255,255,0.15)" },
-  creatorAvatar: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.12)", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)" },
+  glassShine: { position: "absolute", top: 2, left: 12, right: 12, height: 8, backgroundColor: "rgba(255,255,255,0.20)", borderRadius: 999, opacity: 0.5 },
+  creatorCard: { flexDirection: "row", alignItems: "center", padding: 12, marginBottom: 8, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.04)", borderWidth: 1, borderColor: "rgba(255,255,255,0.15)", overflow: "hidden" },
+  creatorAvatar: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
   creatorAvatarText: { color: "#FFFFFF", fontSize: 18, fontWeight: "800" },
   creatorInfo: { flex: 1, marginLeft: 12 },
   creatorName: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
   creatorHandle: { color: "#AAAAAA", fontSize: 12, marginTop: 3 },
-  videoCard: { flexDirection: "row", alignItems: "center", padding: 10, marginBottom: 8, borderRadius: 18, backgroundColor: "rgba(0,0,0,0.35)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)" },
+  videoCard: { flexDirection: "row", alignItems: "center", padding: 10, marginBottom: 8, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.04)", borderWidth: 1, borderColor: "rgba(255,255,255,0.15)", overflow: "hidden" },
   videoThumb: { width: 64, height: 64, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "#111111", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)" },
   videoInfo: { flex: 1, marginLeft: 12 },
   videoTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
