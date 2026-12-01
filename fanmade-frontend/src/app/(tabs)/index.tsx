@@ -17,6 +17,13 @@ function tr(t: (k: string) => string, key: string, fallback: string) {
   return v === key ? fallback : v;
 }
 
+function formatCount(n: number) {
+  if (!n) return "0";
+  if (n >= 1000000) return (n / 1000000).toFixed(1).replace(".0", "") + "M";
+  if (n >= 1000) return (n / 1000).toFixed(1).replace(".0", "") + "K";
+  return String(n);
+}
+
 type VideoItem = {
   id: string;
   uri: string;
@@ -25,6 +32,10 @@ type VideoItem = {
   creator: string;
   title: string;
   description: string;
+  likes: number;
+  comments: number;
+  saves: number;
+  shares: number;
 };
 
 function isImageUri(uri: string) {
@@ -39,6 +50,7 @@ function FeedVideo({ item, active, isLiked, isSaved, onLike, onComment, onShare,
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
   const [showSound, setShowSound] = useState(false);
+  const [followed, setFollowed] = useState(false);
   const [seekFlash, setSeekFlash] = useState<null | "back" | "forward">(null);
   const [showPauseIcon, setShowPauseIcon] = useState(false);
   const flashTimer = useRef<any>(null);
@@ -90,6 +102,7 @@ function FeedVideo({ item, active, isLiked, isSaved, onLike, onComment, onShare,
 
   const musicLabel = item.music && item.music !== "" ? item.music : "Original Sound";
   const soundText = musicLabel === "Original Sound" ? "♪ Original Sound" : `♫ ${musicLabel} • Loopa`;
+  const likeCount = item.likes + (isLiked ? 1 : 0);
   return (
     <View style={[styles.videoPage, { height }]}>
       {isImage ? (
@@ -134,40 +147,47 @@ function FeedVideo({ item, active, isLiked, isSaved, onLike, onComment, onShare,
         <Text style={styles.description}>{item.description}</Text>
       </View>
       <View style={[styles.actions, { bottom: 120 + bottomOffset }]}>
+        <View style={styles.avatarWrap}>
+          <View style={styles.avatarCircle}>
+            <Text style={styles.avatarLetter}>{(item.creator || "L").slice(0, 1).toUpperCase()}</Text>
+          </View>
+          <Pressable style={[styles.followBtn, followed && styles.followBtnDone]} onPress={() => setFollowed((f) => !f)}>
+            <Text style={styles.followBtnText}>{followed ? "✓" : "+"}</Text>
+          </Pressable>
+        </View>
         <Pressable style={styles.actionButton} onPress={onLike}>
           <View style={[styles.glassAction, isLiked && styles.glassActionActive]}>
             <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
             <MaterialCommunityIcons name={isLiked ? "heart" : "heart-outline"} size={26} color="#FFFFFF" />
           </View>
-          <Text style={styles.actionText}>{tr(t, "like", "Like")}</Text>
+          <Text style={styles.actionText}>{formatCount(likeCount)}</Text>
         </Pressable>
         <Pressable style={styles.actionButton} onPress={onComment}>
           <View style={styles.glassAction}>
             <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
             <MaterialCommunityIcons name="message-text-outline" size={26} color="#FFFFFF" />
           </View>
-          <Text style={styles.actionText}>{tr(t, "comment", "Comment")}</Text>
-        </Pressable>
-        <Pressable style={styles.actionButton} onPress={onShare}>
-          <View style={styles.glassAction}>
-            <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
-            <MaterialCommunityIcons name="share-variant-outline" size={26} color="#FFFFFF" />
-          </View>
-          <Text style={styles.actionText}>{tr(t, "share", "Share")}</Text>
-        </Pressable>
-        <Pressable style={styles.actionButton} onPress={() => setShowSound((s) => !s)}>
-          <View style={styles.glassAction}>
-            <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
-            <MaterialCommunityIcons name="music" size={26} color="#FFFFFF" />
-          </View>
-          <Text style={styles.actionText}>Sound</Text>
+          <Text style={styles.actionText}>{formatCount(item.comments)}</Text>
         </Pressable>
         <Pressable style={styles.actionButton} onPress={onSave}>
           <View style={[styles.glassAction, isSaved && styles.glassActionActive]}>
             <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
             <MaterialCommunityIcons name={isSaved ? "bookmark" : "bookmark-outline"} size={26} color="#FFFFFF" />
           </View>
-          <Text style={styles.actionText}>{isSaved ? tr(t, "saved", "Saved") : tr(t, "save", "Save")}</Text>
+          <Text style={styles.actionText}>{formatCount(item.saves)}</Text>
+        </Pressable>
+        <Pressable style={styles.actionButton} onPress={onShare}>
+          <View style={styles.glassAction}>
+            <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
+            <MaterialCommunityIcons name="share-variant-outline" size={26} color="#FFFFFF" />
+          </View>
+          <Text style={styles.actionText}>{formatCount(item.shares)}</Text>
+        </Pressable>
+        <Pressable style={styles.actionButton} onPress={() => setShowSound((s) => !s)}>
+          <View style={styles.musicDisc}>
+            <MaterialCommunityIcons name="music" size={22} color="#FFFFFF" />
+          </View>
+          <Text style={styles.actionText}>Sound</Text>
         </Pressable>
       </View>
     </View>
@@ -182,6 +202,7 @@ export default function HomeScreen() {
   const [videos, setVideos] = useState<VideoItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [activeTab, setActiveTab] = useState<"loopa" | "following">("loopa");
   const [currentUserId] = useState("current-user-id");
   const [likedIds, setLikedIds] = useState<string[]>([]);
   const [savedIds, setSavedIds] = useState<string[]>([]);
@@ -204,6 +225,10 @@ export default function HomeScreen() {
           creator: String(p.creator || p.author || p.tagged || "you").replace("@", ""),
           title: String(p.overlayText || p.desc || "Loopa video").slice(0, 80),
           description: String(p.desc || "") + (p.hashtags?.length ? " " + p.hashtags.map((h: string) => `#${h}`).join(" ") : ""),
+          likes: Number(p.likes || p.likeCount || p.like_count || 0),
+          comments: Number(p.comments || p.commentCount || p.comment_count || 0),
+          saves: Number(p.saves || p.saveCount || p.save_count || 0),
+          shares: Number(p.shares || p.shareCount || p.share_count || 0),
         }));
       setVideos(mapped);
     } catch {
@@ -278,14 +303,18 @@ export default function HomeScreen() {
       <SafeAreaView pointerEvents="box-none" style={styles.uiLayer} edges={["top"]}>
         <View style={styles.topBar}>
           <View style={styles.topTabs}>
-            <Pressable style={[styles.topTabButton, styles.topTabActive]}>
-              <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
-              <MaterialCommunityIcons name="home-outline" size={27} color="#FFFFFF" />
+            <Pressable onPress={() => setActiveTab("following")}>
+              <Text style={[styles.topTabText, activeTab === "following" && styles.topTabTextActive]}>Following</Text>
+              {activeTab === "following" && <View style={styles.topTabUnderline} />}
+            </Pressable>
+            <Pressable onPress={() => setActiveTab("loopa")}>
+              <Text style={[styles.topTabText, activeTab === "loopa" && styles.topTabTextActive]}>Loopa</Text>
+              {activeTab === "loopa" && <View style={styles.topTabUnderline} />}
             </Pressable>
           </View>
           <Pressable style={styles.searchButton} onPress={() => router.push("/search")}>
             <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
-            <MaterialCommunityIcons name="magnify" size={29} color="#FFFFFF" />
+            <MaterialCommunityIcons name="magnify" size={26} color="#FFFFFF" />
           </Pressable>
         </View>
       </SafeAreaView>
@@ -301,19 +330,20 @@ const styles = StyleSheet.create({
   darkOverlay: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.16)" },
   uiLayer: { ...StyleSheet.absoluteFill, justifyContent: "space-between" },
   topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 4, paddingLeft: 18, paddingRight: 12 },
-  topTabs: { flexDirection: "row", alignItems: "center", gap: 12 },
-  topTabButton: { minWidth: 42, minHeight: 42, alignItems: "center", justifyContent: "center", borderRadius: 15, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", backgroundColor: "rgba(0,0,0,0.35)" },
-  topTabActive: { borderColor: "rgba(255,255,255,0.70)", backgroundColor: "rgba(255,255,255,0.18)" },
+  topTabs: { flexDirection: "row", alignItems: "center", gap: 18 },
+  topTabText: { color: "rgba(255,255,255,0.60)", fontSize: 16, fontWeight: "700", textAlign: "center" },
+  topTabTextActive: { color: "#FFFFFF", fontSize: 17, fontWeight: "900" },
+  topTabUnderline: { height: 3, backgroundColor: "#FFFFFF", borderRadius: 2, marginTop: 4, marginHorizontal: 6 },
   searchButton: { width: 42, height: 42, alignItems: "center", justifyContent: "center", overflow: "hidden", backgroundColor: "rgba(0,0,0,0.35)", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", borderRadius: 15 },
   videoInfo: { position: "absolute", left: 18, right: 90, bottom: 105 },
-  creator: { color: "#FFFFFF", fontSize: 15, fontWeight: "800", marginBottom: 8 },
-  title: { color: "#FFFFFF", fontSize: 22, fontWeight: "900", marginBottom: 6 },
+  creator: { color: "#FFFFFF", fontSize: 16, fontWeight: "800", marginBottom: 8 },
+  title: { color: "#FFFFFF", fontSize: 20, fontWeight: "900", marginBottom: 6 },
   description: { color: "rgba(255,255,255,0.82)", fontSize: 13 },
-  actions: { position: "absolute", right: 12, bottom: 120, alignItems: "center", gap: 18 },
+  actions: { position: "absolute", right: 10, bottom: 120, alignItems: "center", gap: 14 },
   actionButton: { alignItems: "center", minWidth: 58 },
   glassAction: { width: 52, height: 52, borderRadius: 26, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", backgroundColor: "rgba(0,0,0,0.35)" },
   glassActionActive: { backgroundColor: "rgba(255,255,255,0.22)", borderColor: "rgba(255,255,255,0.60)" },
-  actionText: { color: "#FFFFFF", fontSize: 10, fontWeight: "700", marginTop: 3 },
+  actionText: { color: "#FFFFFF", fontSize: 11, fontWeight: "700", marginTop: 3 },
   loadingWrap: { flex: 1, backgroundColor: "#000000", alignItems: "center", justifyContent: "center" },
   loadingL: { color: "#888888", fontSize: 72, fontWeight: "900" },
   emptyWrap: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 },
@@ -334,4 +364,11 @@ const styles = StyleSheet.create({
   soundPanelSub: { color: "rgba(255,255,255,0.75)", fontSize: 12, marginTop: 4 },
   soundPanelBtn: { marginTop: 12, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#FFFFFF", paddingVertical: 10, borderRadius: 999 },
   soundPanelBtnText: { color: "#000000", fontSize: 13, fontWeight: "900" },
+  avatarWrap: { alignItems: "center", marginBottom: 2 },
+  avatarCircle: { width: 50, height: 50, borderRadius: 25, backgroundColor: "rgba(255,255,255,0.18)", borderWidth: 1.5, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
+  avatarLetter: { color: "#FFFFFF", fontSize: 22, fontWeight: "900" },
+  followBtn: { marginTop: -12, width: 22, height: 22, borderRadius: 11, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#000000" },
+  followBtnDone: { backgroundColor: "#000000", borderColor: "#FFFFFF" },
+  followBtnText: { color: "#000000", fontSize: 14, fontWeight: "900", lineHeight: 16 },
+  musicDisc: { width: 46, height: 46, borderRadius: 23, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.40)", backgroundColor: "rgba(0,0,0,0.45)" },
 });
