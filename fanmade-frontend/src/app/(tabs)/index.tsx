@@ -2,7 +2,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter, useFocusEffect } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Image, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Animated, Image, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { BlurView } from "expo-blur";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import CommentsSheet from "../../components/CommentsSheet";
@@ -43,23 +43,28 @@ function isImageUri(uri: string) {
   return u.endsWith(".jpg") || u.endsWith(".jpeg") || u.endsWith(".png") || u.endsWith(".webp") || u.endsWith(".heic") || u.endsWith(".gif") || u.includes(".jpg") || u.includes(".jpeg") || u.includes(".png") || u.includes(".webp") || u.includes("image-") || u.includes("image");
 }
 
+const WAVES = [10, 22, 16, 28, 14, 24, 10, 20, 26, 12, 18, 28, 14, 20, 10, 24, 16, 22, 12, 18];
+
 function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLike, onComment, onShare, onSave, onOpenProfile, bottomOffset }: any) {
   const { t } = useLanguage();
   const { height } = useWindowDimensions();
   const isImage = item.type === "image" || isImageUri(item.uri);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
-  const [showSound, setShowSound] = useState(false);
   const [seekFlash, setSeekFlash] = useState<null | "back" | "forward">(null);
   const [showPauseIcon, setShowPauseIcon] = useState(false);
-  const [showHeart, setShowHeart] = useState(false);
+  const [showFire, setShowFire] = useState(false);
+  const [showFanMsg, setShowFanMsg] = useState(false);
   const flashTimer = useRef<any>(null);
   const pauseTimer = useRef<any>(null);
-  const heartTimer = useRef<any>(null);
+  const fireTimer = useRef<any>(null);
+  const fanTimer = useRef<any>(null);
   const lastCenterTap = useRef(0);
   const centerTimer = useRef<any>(null);
   const lastSideTap = useRef(0);
   const sideTimer = useRef<any>(null);
+  const floatAnim = useRef(new Animated.Value(0)).current;
+  const spinAnim = useRef(new Animated.Value(0)).current;
 
   const player = useVideoPlayer(!isImage ? item.uri : "", (p: any) => {
     p.loop = true;
@@ -75,6 +80,17 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
   useEffect(() => {
     try { player.muted = muted; } catch {}
   }, [muted, player]);
+
+  // Side moves, not statue — slow float up / down
+  useEffect(() => {
+    Animated.loop(Animated.sequence([
+      Animated.timing(floatAnim, { toValue: -6, duration: 1200, useNativeDriver: true }),
+      Animated.timing(floatAnim, { toValue: 0, duration: 1200, useNativeDriver: true }),
+    ])).start();
+    Animated.loop(Animated.timing(spinAnim, { toValue: 1, duration: 7000, useNativeDriver: true })).start();
+  }, [floatAnim, spinAnim]);
+
+  const spin = spinAnim.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
 
   function doSeek(delta: number) {
     if (isImage) return;
@@ -99,29 +115,30 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
     pauseTimer.current = setTimeout(() => setShowPauseIcon(false), 800);
   }
 
-  function doLikeHeart() {
+  function doLikeFire() {
     if (!isLiked) onLike();
-    setShowHeart(true);
-    if (heartTimer.current) clearTimeout(heartTimer.current);
-    heartTimer.current = setTimeout(() => setShowHeart(false), 900);
+    setShowFire(true);
+    if (fireTimer.current) clearTimeout(fireTimer.current);
+    fireTimer.current = setTimeout(() => setShowFire(false), 900);
   }
 
+  // Double tap FREE — 450ms window, easy tap-tap
   function handleCenterTap() {
     const now = Date.now();
-    if (now - lastCenterTap.current < 300) {
+    if (now - lastCenterTap.current < 450) {
       if (centerTimer.current) clearTimeout(centerTimer.current);
       lastCenterTap.current = 0;
-      doLikeHeart();
+      doLikeFire();
       return;
     }
     lastCenterTap.current = now;
     if (centerTimer.current) clearTimeout(centerTimer.current);
-    centerTimer.current = setTimeout(() => { doPauseToggle(); lastCenterTap.current = 0; }, 300);
+    centerTimer.current = setTimeout(() => { doPauseToggle(); lastCenterTap.current = 0; }, 450);
   }
 
   function handleSideTap(delta: number) {
     const now = Date.now();
-    if (now - lastSideTap.current < 300) {
+    if (now - lastSideTap.current < 450) {
       if (sideTimer.current) clearTimeout(sideTimer.current);
       lastSideTap.current = 0;
       doSeek(delta * 2);
@@ -129,7 +146,7 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
     }
     lastSideTap.current = now;
     if (sideTimer.current) clearTimeout(sideTimer.current);
-    sideTimer.current = setTimeout(() => { doSeek(delta); lastSideTap.current = 0; }, 300);
+    sideTimer.current = setTimeout(() => { doSeek(delta); lastSideTap.current = 0; }, 450);
   }
 
   function handleLongPress() {
@@ -138,12 +155,20 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
     try { player.muted = next; } catch {}
   }
 
-  function toggleMute() {
-    const next = !muted;
-    setMuted(next);
-    try { player.muted = next; } catch {}
+  function handleFanPress() {
+    if (isFollowed) {
+      setShowFanMsg(true);
+      if (fanTimer.current) clearTimeout(fanTimer.current);
+      fanTimer.current = setTimeout(() => setShowFanMsg(false), 1500);
+      return;
+    }
+    onFollow(item.creator);
+    setShowFanMsg(true);
+    if (fanTimer.current) clearTimeout(fanTimer.current);
+    fanTimer.current = setTimeout(() => setShowFanMsg(false), 1500);
   }
 
+  // Swipe from avatar side — swipe right opens creator profile
   const panResponder = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 25 && Math.abs(g.dy) < 30,
@@ -154,7 +179,8 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
   ).current;
 
   const musicLabel = item.music && item.music !== "" ? item.music : "Original Sound";
-  const soundText = musicLabel === "Original Sound" ? "♪ Original Sound" : `♫ ${musicLabel} • Loopa`;
+  const isOriginal = musicLabel === "Original Sound";
+  const soundText = isOriginal ? "Original Sound" : `${musicLabel} • Loopa`;
   const likeCount = item.likes + (isLiked ? 1 : 0);
   return (
     <View style={[styles.videoPage, { height }]} {...panResponder.panHandlers}>
@@ -180,47 +206,55 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
           <MaterialCommunityIcons name={paused ? "play" : "pause"} size={56} color="#FFFFFF" />
         </View>
       )}
-      {showHeart && (
-        <View style={styles.heartOverlay} pointerEvents="none">
-          <MaterialCommunityIcons name="heart" size={96} color="#FFFFFF" />
+      {showFire && (
+        <View style={styles.fireOverlay} pointerEvents="none">
+          <MaterialCommunityIcons name="fire" size={100} color="#FF6A00" />
         </View>
       )}
-      <Pressable style={[styles.soundBar, { bottom: 152 + bottomOffset }]} onPress={() => setShowSound((s) => !s)}>
-        <Text style={styles.soundBarText} numberOfLines={1}>{soundText}</Text>
-        <MaterialCommunityIcons name={showSound ? "chevron-down" : "chevron-up"} size={16} color="#FFFFFF" />
-      </Pressable>
-      {showSound && (
-        <View style={[styles.soundPanel, { bottom: 192 + bottomOffset }]}>
-          <Text style={styles.soundPanelTitle}>{soundText}</Text>
-          <Text style={styles.soundPanelSub}>{musicLabel === "Original Sound" ? "This video's own sound" : "Picked Loopa sound"}</Text>
-          <Pressable style={styles.soundPanelBtn} onPress={toggleMute}>
-            <MaterialCommunityIcons name={muted ? "volume-off" : "volume-high"} size={18} color="#000000" />
-            <Text style={styles.soundPanelBtnText}>{muted ? "Unmute" : "Mute"}</Text>
-          </Pressable>
+      {showFanMsg && (
+        <View style={[styles.fanToast, { bottom: 150 + bottomOffset }]} pointerEvents="none">
+          <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
+          <Text style={styles.fanToastText}>You are already a fan</Text>
         </View>
       )}
-      <View style={[styles.videoInfo, { bottom: 82 + bottomOffset }]} pointerEvents="box-none">
+      {/* BOTTOM — all down, just above bottom nav. Video stays middle. */}
+      <View style={[styles.videoInfo, { bottom: 12 + bottomOffset }]} pointerEvents="box-none">
         <View style={styles.creatorRow}>
           <Pressable onPress={() => onOpenProfile && onOpenProfile(item.creator)}>
             <Text style={styles.creator}>@{item.creator}</Text>
           </Pressable>
-          <Pressable style={[styles.fanBtn, isFollowed && styles.fanBtnDone]} onPress={() => onFollow(item.creator)}>
-            <Text style={[styles.fanBtnText, isFollowed && styles.fanBtnTextDone]}>{isFollowed ? "Following ✓" : "Fan"}</Text>
-          </Pressable>
+          {!isFollowed && (
+            <Pressable style={styles.fanBtn} onPress={handleFanPress}>
+              <Text style={styles.fanBtnText}>Fan</Text>
+            </Pressable>
+          )}
         </View>
         <Text style={styles.title}>{item.title}</Text>
         <Text style={styles.description}>{item.description}</Text>
+        {/* SOUND WAVES — down under description + hashtags, no mute button here */}
+        <View style={styles.wavesRow}>
+          <View style={styles.wavesGlass}>
+            <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
+            <View style={styles.wavesBars}>
+              {WAVES.map((h, i) => (
+                <View key={i} style={[styles.waveBar, { height: h }]} />
+              ))}
+            </View>
+            <Text style={styles.wavesText} numberOfLines={1}>♪ {soundText}</Text>
+          </View>
+        </View>
       </View>
-      <View style={[styles.actions, { bottom: 88 + bottomOffset }]}>
+      {/* RIGHT SIDE — moves, not statue. Swipe from this side also opens profile. */}
+      <Animated.View style={[styles.actions, { bottom: 16 + bottomOffset, transform: [{ translateY: floatAnim }] }]}>
         <Pressable style={styles.avatarWrap} onPress={() => onOpenProfile && onOpenProfile(item.creator)}>
           <View style={styles.avatarCircle}>
             <Text style={styles.avatarLetter}>{(item.creator || "L").slice(0, 1).toUpperCase()}</Text>
           </View>
         </Pressable>
-        <Pressable style={styles.actionButton} onPress={onLike}>
+        <Pressable style={styles.actionButton} onPress={doLikeFire}>
           <View style={[styles.glassAction, isLiked && styles.glassActionActive]}>
             <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
-            <MaterialCommunityIcons name={isLiked ? "heart" : "heart-outline"} size={22} color="#FFFFFF" />
+            <MaterialCommunityIcons name={isLiked ? "fire" : "fire-outline"} size={23} color={isLiked ? "#FF6A00" : "#FFFFFF"} />
           </View>
           <Text style={styles.actionText}>{formatCount(likeCount)}</Text>
         </Pressable>
@@ -231,13 +265,6 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
           </View>
           <Text style={styles.actionText}>{formatCount(item.comments)}</Text>
         </Pressable>
-        <Pressable style={styles.actionButton} onPress={onSave}>
-          <View style={[styles.glassAction, isSaved && styles.glassActionActive]}>
-            <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
-            <MaterialCommunityIcons name={isSaved ? "bookmark" : "bookmark-outline"} size={22} color="#FFFFFF" />
-          </View>
-          <Text style={styles.actionText}>{formatCount(item.saves)}</Text>
-        </Pressable>
         <Pressable style={styles.actionButton} onPress={onShare}>
           <View style={styles.glassAction}>
             <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
@@ -245,13 +272,25 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
           </View>
           <Text style={styles.actionText}>{formatCount(item.shares)}</Text>
         </Pressable>
-        <Pressable style={styles.actionButton} onPress={() => setShowSound((s) => !s)}>
-          <View style={styles.musicDisc}>
-            <MaterialCommunityIcons name="music" size={19} color="#FFFFFF" />
+        <Pressable style={styles.actionButton} onPress={onSave}>
+          <View style={[styles.glassAction, isSaved && styles.glassActionActive]}>
+            <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
+            <MaterialCommunityIcons name={isSaved ? "bookmark" : "bookmark-outline"} size={22} color="#FFFFFF" />
           </View>
-          <Text style={styles.actionText}>Sound</Text>
+          <Text style={styles.actionText}>{formatCount(item.saves)}</Text>
         </Pressable>
-      </View>
+        <Pressable style={styles.actionButton} onPress={() => onOpenProfile && onOpenProfile(item.creator)}>
+          <Animated.View style={[styles.musicDisc, { transform: [{ rotate: spin }] }]}>
+            <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
+            {isOriginal ? (
+              <Text style={styles.musicAvatarText}>{(item.creator || "L").slice(0, 1).toUpperCase()}</Text>
+            ) : (
+              <Text style={styles.musicAvatarText}>L</Text>
+            )}
+          </Animated.View>
+          <Text style={styles.actionText}>{isOriginal ? "Original" : "Loopa"}</Text>
+        </Pressable>
+      </Animated.View>
     </View>
   );
 }
@@ -316,7 +355,7 @@ export default function HomeScreen() {
   }
 
   function handleFollow(creator: string) {
-    setFollowedCreators((p) => (p.includes(creator) ? p.filter((c) => c !== creator) : [...p, creator]));
+    setFollowedCreators((p) => (p.includes(creator) ? p : [...p, creator]));
   }
 
   function onScroll(e: any) {
@@ -405,19 +444,24 @@ const styles = StyleSheet.create({
   topTabTextActive: { color: "#FFFFFF", fontSize: 17, fontWeight: "900" },
   topTabUnderline: { height: 3, backgroundColor: "#FFFFFF", borderRadius: 2, marginTop: 4, marginHorizontal: 6 },
   searchButton: { width: 42, height: 42, alignItems: "center", justifyContent: "center", overflow: "hidden", backgroundColor: "rgba(0,0,0,0.35)", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", borderRadius: 15 },
-  videoInfo: { position: "absolute", left: 18, right: 90, bottom: 105 },
+  videoInfo: { position: "absolute", left: 18, right: 90, bottom: 12 },
   creatorRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 },
   creator: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
-  fanBtn: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#FFFFFF" },
-  fanBtnDone: { backgroundColor: "rgba(0,0,0,0.45)", borderColor: "rgba(255,255,255,0.60)" },
+  fanBtn: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#FFFFFF" },
   fanBtnText: { color: "#000000", fontSize: 11, fontWeight: "900" },
-  fanBtnTextDone: { color: "#FFFFFF" },
+  fanToast: { position: "absolute", left: 18, right: 90, paddingHorizontal: 14, paddingVertical: 11, borderRadius: 999, overflow: "hidden", backgroundColor: "rgba(0,0,0,0.45)", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", alignItems: "center" },
+  fanToastText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800", textAlign: "center" },
   title: { color: "#FFFFFF", fontSize: 20, fontWeight: "900", marginBottom: 6 },
-  description: { color: "rgba(255,255,255,0.82)", fontSize: 13 },
-  actions: { position: "absolute", right: 8, bottom: 120, alignItems: "center", gap: 10 },
+  description: { color: "rgba(255,255,255,0.82)", fontSize: 13, marginBottom: 10 },
+  wavesRow: { flexDirection: "row" },
+  wavesGlass: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 999, overflow: "hidden", backgroundColor: "rgba(0,0,0,0.35)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", maxWidth: "100%" },
+  wavesBars: { flexDirection: "row", alignItems: "flex-end", gap: 2, height: 28 },
+  waveBar: { width: 3, backgroundColor: "#FFFFFF", borderRadius: 2, opacity: 0.9 },
+  wavesText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700", flex: 1 },
+  actions: { position: "absolute", right: 8, bottom: 16, alignItems: "center", gap: 10 },
   actionButton: { alignItems: "center", minWidth: 58 },
   glassAction: { width: 44, height: 44, borderRadius: 22, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", backgroundColor: "rgba(0,0,0,0.35)" },
-  glassActionActive: { backgroundColor: "rgba(255,255,255,0.22)", borderColor: "rgba(255,255,255,0.60)" },
+  glassActionActive: { backgroundColor: "rgba(255,106,0,0.25)", borderColor: "rgba(255,106,0,0.70)" },
   actionText: { color: "#FFFFFF", fontSize: 10, fontWeight: "700", marginTop: 3 },
   loadingWrap: { flex: 1, backgroundColor: "#000000", alignItems: "center", justifyContent: "center" },
   loadingL: { color: "#888888", fontSize: 72, fontWeight: "900" },
@@ -432,16 +476,10 @@ const styles = StyleSheet.create({
   seekRight: { right: 24 },
   seekText: { color: "#FFFFFF", fontSize: 14, fontWeight: "900" },
   pauseOverlay: { position: "absolute", top: "42%", alignSelf: "center", width: 88, height: 88, borderRadius: 44, backgroundColor: "rgba(0,0,0,0.45)", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)" },
-  heartOverlay: { position: "absolute", top: "38%", alignSelf: "center", width: 120, height: 120, alignItems: "center", justifyContent: "center" },
-  soundBar: { position: "absolute", left: 18, right: 90, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.45)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
-  soundBarText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700", flex: 1 },
-  soundPanel: { position: "absolute", left: 18, right: 90, padding: 14, borderRadius: 18, backgroundColor: "rgba(0,0,0,0.75)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
-  soundPanelTitle: { color: "#FFFFFF", fontSize: 14, fontWeight: "900" },
-  soundPanelSub: { color: "rgba(255,255,255,0.75)", fontSize: 12, marginTop: 4 },
-  soundPanelBtn: { marginTop: 12, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#FFFFFF", paddingVertical: 10, borderRadius: 999 },
-  soundPanelBtnText: { color: "#000000", fontSize: 13, fontWeight: "900" },
+  fireOverlay: { position: "absolute", top: "38%", alignSelf: "center", width: 120, height: 120, alignItems: "center", justifyContent: "center" },
   avatarWrap: { alignItems: "center", marginBottom: 2 },
   avatarCircle: { width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(255,255,255,0.18)", borderWidth: 1.5, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
   avatarLetter: { color: "#FFFFFF", fontSize: 20, fontWeight: "900" },
-  musicDisc: { width: 38, height: 38, borderRadius: 19, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.40)", backgroundColor: "rgba(0,0,0,0.45)" },
+  musicDisc: { width: 42, height: 42, borderRadius: 21, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: "#FFFFFF", backgroundColor: "rgba(0,0,0,0.45)" },
+  musicAvatarText: { color: "#FFFFFF", fontSize: 20, fontWeight: "900" },
 });
