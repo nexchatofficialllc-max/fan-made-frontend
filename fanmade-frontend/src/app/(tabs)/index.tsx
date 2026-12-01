@@ -20,19 +20,20 @@ function tr(t: (k: string) => string, key: string, fallback: string) {
 type VideoItem = {
   id: string;
   uri: string;
+  type: string;
   creator: string;
   title: string;
   description: string;
 };
 
 function isImageUri(uri: string) {
-  const u = uri.toLowerCase().split("?")[0];
-  return u.endsWith(".jpg") || u.endsWith(".jpeg") || u.endsWith(".png") || u.endsWith(".webp") || u.endsWith(".heic") || u.endsWith(".gif") || u.includes("image");
+  const u = uri.toLowerCase();
+  return u.endsWith(".jpg") || u.endsWith(".jpeg") || u.endsWith(".png") || u.endsWith(".webp") || u.endsWith(".heic") || u.endsWith(".gif") || u.includes(".jpg") || u.includes(".jpeg") || u.includes(".png") || u.includes(".webp") || u.includes("image-") || u.includes("image");
 }
 
 function FeedVideo({ item, active, isLiked, isSaved, onLike, onComment, onShare, onSave, bottomOffset }: any) {
   const { t } = useLanguage();
-  const isImage = isImageUri(item.uri);
+  const isImage = item.type === "image" || isImageUri(item.uri);
   const player = useVideoPlayer(!isImage ? item.uri : "", (p: any) => {
     p.loop = true;
     p.muted = true;
@@ -43,7 +44,6 @@ function FeedVideo({ item, active, isLiked, isSaved, onLike, onComment, onShare,
     if (active) player.play();
     else player.pause();
   }, [active, player, isImage]);
-
   return (
     <View style={styles.videoPage}>
       {isImage ? (
@@ -90,7 +90,6 @@ function FeedVideo({ item, active, isLiked, isSaved, onLike, onComment, onShare,
     </View>
   );
 }
-
 export default function HomeScreen() {
   const { t } = useLanguage();
   const router = useRouter();
@@ -117,6 +116,7 @@ export default function HomeScreen() {
         .map((p: any) => ({
           id: String(p.id ?? Date.now()),
           uri: String(p.videoUrl || p.url),
+          type: String(p.type || (isImageUri(String(p.videoUrl || p.url)) ? "image" : "video")),
           creator: String(p.creator || p.author || p.tagged || "you").replace("@", ""),
           title: String(p.overlayText || p.desc || "Loopa video").slice(0, 80),
           description: String(p.desc || "") + (p.hashtags?.length ? " " + p.hashtags.map((h: string) => `#${h}`).join(" ") : ""),
@@ -157,7 +157,6 @@ export default function HomeScreen() {
       </View>
     );
   }
-
   return (
     <View style={styles.container}>
       {videos.length === 0 ? (
@@ -212,7 +211,6 @@ export default function HomeScreen() {
     </View>
   );
 }
-
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000000" },
   videoPage: { width: "100%", height: "100%", backgroundColor: "#000000", position: "relative" },
