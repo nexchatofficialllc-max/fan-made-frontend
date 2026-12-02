@@ -1,3 +1,4 @@
+// components/CommentsSheet.tsx - Real Comments - Piece 1
 import { useEffect, useState } from "react";
 import { View, Text, FlatList, TextInput, Pressable, StyleSheet, KeyboardAvoidingView, Platform, Modal } from "react-native";
 import { getComments, addComment, likeComment, replyToComment, askFami, Comment } from "../lib/comments";
@@ -5,8 +6,8 @@ import WhisperSheet from "./WhisperSheet";
 
 type Props = { visible: boolean; onClose: () => void; contentId?: string; videoId?: string; currentUserId?: string };
 
-export default function CommentsSheet({ visible, onClose, contentId, videoId, currentUserId = "me" }: Props) {
-  const realContentId = contentId || videoId || "demo";
+export default function CommentsSheet({ visible, onClose, contentId, videoId, currentUserId = "current-user-id" }: Props) {
+  const realContentId = contentId || videoId || "";
   const [comments, setComments] = useState<Comment[]>([]);
   const [text, setText] = useState("");
   const [mode, setMode] = useState<"comment" | "fami">("comment");
@@ -14,6 +15,7 @@ export default function CommentsSheet({ visible, onClose, contentId, videoId, cu
   const [whisperFor, setWhisperFor] = useState<Comment | null>(null);
 
   async function refresh() {
+    if (!realContentId) return;
     const data = await getComments(realContentId);
     setComments(data);
   }
@@ -30,6 +32,16 @@ export default function CommentsSheet({ visible, onClose, contentId, videoId, cu
       refresh();
     } catch (e: any) { alert(e.message); }
   }
+  async function handleDelete(id: string) {
+    try {
+      await fetch(`https://fan-made-backend.nexchatofficialllc.workers.dev/comments/${id}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ commentId: id, userId: currentUserId }),
+      });
+      refresh();
+    } catch {}
+  }
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
@@ -45,28 +57,41 @@ export default function CommentsSheet({ visible, onClose, contentId, videoId, cu
             contentContainerStyle={styles.list}
             ListEmptyComponent={<Text style={styles.empty}>No comments yet. Be first.</Text>}
             renderItem={({ item }) => (
-              <View style={styles.comment}>
-                <Text style={styles.user}>{item.is_fami ? "@fami" : `@${item.author?.username ?? "Creator"}`}</Text>
-                <Text style={styles.text}>{item.text}</Text>
-                <View style={styles.actions}>
-                  <Pressable onPress={async () => { await likeComment(item.id, currentUserId); refresh(); }}>
-                    <Text style={styles.action}>Like</Text>
-                  </Pressable>
-                  <Pressable onPress={() => { setReplyTo(item); setMode("comment"); }}>
-                    <Text style={styles.action}>Reply</Text>
-                  </Pressable>
-                  {item.author_id !== currentUserId && (
-                    <Pressable onPress={() => setWhisperFor(item)}>
-                      <Text style={styles.action}>Whisper</Text>
+              <View style={styles.commentRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.user}>{item.is_fami ? "@fami" : `@${item.author?.username ?? "Creator"}`}</Text>
+                  <Text style={styles.text}>{item.text}</Text>
+                  <View style={styles.actions}>
+                    <Pressable onPress={() => { setReplyTo(item); setMode("comment"); }}>
+                      <Text style={styles.action}>Reply</Text>
                     </Pressable>
-                  )}
-                </View>
-                {item.replies?.map((r) => (
-                  <View key={r.id} style={styles.reply}>
-                    <Text style={styles.user}>@{r.author?.username ?? "Creator"}</Text>
-                    <Text style={styles.text}>{r.text}</Text>
+                    {item.author_id !== currentUserId && (
+                      <Pressable onPress={() => setWhisperFor(item)}>
+                        <Text style={styles.action}>Whisper</Text>
+                      </Pressable>
+                    )}
+                    {item.author_id === currentUserId && (
+                      <Pressable onPress={() => handleDelete(item.id)}>
+                        <Text style={[styles.action, { color: "#FF5555" }]}>Delete</Text>
+                      </Pressable>
+                    )}
                   </View>
-                ))}
+                  {item.replies?.map((r) => (
+                    <View key={r.id} style={styles.reply}>
+                      <Text style={styles.user}>@{r.author?.username ?? "Creator"}</Text>
+                      <Text style={styles.text}>{r.text}</Text>
+                      {r.author_id === currentUserId && (
+                        <Pressable onPress={() => handleDelete(r.id)}>
+                          <Text style={[styles.action, { color: "#FF5555", marginTop: 4 }]}>Delete</Text>
+                        </Pressable>
+                      )}
+                    </View>
+                  ))}
+                </View>
+                <Pressable style={styles.likeSide} onPress={async () => { await likeComment(item.id, currentUserId); refresh(); }}>
+                  <Text style={{ fontSize: 22 }}>🔥</Text>
+                  <Text style={styles.likeSideText}>Like</Text>
+                </Pressable>
               </View>
             )}
           />
@@ -107,7 +132,7 @@ const styles = StyleSheet.create({
   close: { color: "#fff", fontSize: 16 },
   list: { padding: 16 },
   empty: { color: "#888", textAlign: "center", marginTop: 32 },
-  comment: { marginBottom: 16 },
+  commentRow: { flexDirection: "row", gap: 10, marginBottom: 16 },
   user: { color: "#fff", fontWeight: "700", fontSize: 13 },
   text: { color: "#fff", fontSize: 15, marginTop: 4 },
   actions: { flexDirection: "row", gap: 16, marginTop: 8 },
@@ -123,4 +148,6 @@ const styles = StyleSheet.create({
   input: { flex: 1, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.2)", borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, color: "#fff", maxHeight: 100 },
   sendBtn: { backgroundColor: "#fff", borderRadius: 20, paddingHorizontal: 16, justifyContent: "center" },
   sendText: { color: "#000", fontWeight: "700" },
+  likeSide: { alignItems: "center", gap: 2, paddingTop: 2 },
+  likeSideText: { color: "#aaa", fontSize: 11 },
 });
