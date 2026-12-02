@@ -383,12 +383,15 @@ export default function HomeScreen() {
           saves: Number(p.saves || p.saveCount || p.save_count || 0),
           shares: Number(p.shares || p.shareCount || p.share_count || 0),
         }));
-      setVideos(mapped);
+            setVideos(mapped);
       try {
         const liked = await getLikedVideoIds(currentUserId);
         setLikedIds(liked);
       } catch {}
-    } catch {
+      try {
+        const followed = await getFollowedCreators(currentUserId);
+        setFollowedCreators(followed);
+      } catch {}
       setVideos([]);
     }
     setLoading(false);
