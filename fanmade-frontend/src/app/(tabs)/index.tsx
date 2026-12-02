@@ -8,7 +8,7 @@ import { BlurView } from "expo-blur";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import CommentsSheet from "../../components/CommentsSheet";
 import ShareSheet from "../../components/ShareSheet";
-import { toggleSave } from "../../lib/saved";
+import { toggleSave, getSavedVideoIds } from "../../lib/saved";
 import { toggleLike, getLikedVideoIds } from "../../lib/likes";
 import { toggleFollow, getFollowedCreators } from "../../lib/follows";
 import { useLanguage } from "../../lib/language";
@@ -383,7 +383,7 @@ export default function HomeScreen() {
           saves: Number(p.saves || p.saveCount || p.save_count || 0),
           shares: Number(p.shares || p.shareCount || p.share_count || 0),
         }));
-            setVideos(mapped);
+      setVideos(mapped);
       try {
         const liked = await getLikedVideoIds(currentUserId);
         setLikedIds(liked);
@@ -392,6 +392,11 @@ export default function HomeScreen() {
         const followed = await getFollowedCreators(currentUserId);
         setFollowedCreators(followed);
       } catch {}
+      try {
+        const saved = await getSavedVideoIds(currentUserId);
+        setSavedIds(saved);
+      } catch {}
+    } catch {
       setVideos([]);
     }
     setLoading(false);
@@ -430,6 +435,7 @@ export default function HomeScreen() {
       setFollowedCreators((p) => (p.includes(creator) ? p : [...p, creator]));
     }
   }
+
   function onScroll(e: any) {
     const y = e.nativeEvent.contentOffset.y;
     const idx = Math.round(y / height);
