@@ -10,6 +10,7 @@ import CommentsSheet from "../../components/CommentsSheet";
 import ShareSheet from "../../components/ShareSheet";
 import { toggleSave } from "../../lib/saved";
 import { toggleLike, getLikedVideoIds } from "../../lib/likes";
+import { toggleFollow, getFollowedCreators } from "../../lib/follows";
 import { useLanguage } from "../../lib/language";
 
 const WORKER = "https://fan-made-backend.nexchatofficialllc.workers.dev";
