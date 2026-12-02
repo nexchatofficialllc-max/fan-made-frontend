@@ -387,3 +387,136 @@ export default function Profile() {
           )}
         </View>
       </Modal>
+      {/* SHARE PROFILE — Bubble */}
+      {showShare && (
+        <View style={styles.shareOverlay}>
+          <BubbleGlass style={{ width: "100%" }}>
+            <View style={styles.shareTop}>
+              <Text style={styles.shareTitle}>Share profile</Text>
+              <TouchableOpacity onPress={() => setShowShare(false)} style={styles.shareClose}><Text style={styles.shareCloseText}>✕</Text></TouchableOpacity>
+            </View>
+            <View style={styles.qrBox}>
+              <MaterialCommunityIcons name="qrcode" size={110} color="#000000" />
+              <Text style={styles.qrName}>@{uid === "—" ? "you" : uid}</Text>
+            </View>
+            <TouchableOpacity onPress={scanQR} style={styles.scanBtn}>
+              <MaterialCommunityIcons name="qrcode-scan" size={18} color="#FFFFFF" />
+              <Text style={styles.scanBtnText}>Scan QR code</Text>
+            </TouchableOpacity>
+            <Text style={styles.shareLinkLabel}>Your profile link — tap to copy</Text>
+            <TouchableOpacity onPress={copyShareLink} style={styles.shareLinkBox}>
+              <Text style={styles.shareLinkText} numberOfLines={1}>{shareLink}</Text>
+              <Text style={styles.copyText}>{copied ? "Copied ✓" : "Copy"}</Text>
+            </TouchableOpacity>
+          </BubbleGlass>
+        </View>
+      )}
+    </SafeAreaView>
+  );
+}
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#000000" },
+  bubble: { borderRadius: 24, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.28)", overflow: "hidden", shadowColor: "#FFFFFF", shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
+  bubbleShine: { position: "absolute", top: 0, left: 12, right: 12, height: 22, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.14)" },
+  bubbleContent: { padding: 12 },
+  topBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8 },
+  iconGlass: { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.12)", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center" },
+  settingsBtn: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, paddingHorizontal: 4 },
+  settingsText: { color: "#FFFFFF", fontSize: 14 },
+  banner: { width: "100%", height: "100%" },
+  bannerEmpty: { flex: 1, backgroundColor: "#141414" },
+  bannerTap: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
+  bannerText: { color: "#CCCCCC", fontSize: 14 },
+  avatarWrap: { paddingHorizontal: 20, marginTop: -34, marginBottom: 8 },
+  avatarBox: { width: 72, height: 72 },
+  avatarBtn: { width: 68, height: 68, borderRadius: 34, overflow: "hidden", borderWidth: 2, borderColor: "#000000", backgroundColor: "#222222" },
+  avatar: { width: "100%", height: "100%" },
+  avatarEmpty: { flex: 1, alignItems: "center", justifyContent: "center" },
+  avatarLoading: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)", alignItems: "center", justifyContent: "center" },
+  avatarPlus: { position: "absolute", right: -2, bottom: -2, width: 26, height: 26, borderRadius: 13, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "#000000" },
+  avatarPlusText: { color: "#000000", fontSize: 18, fontWeight: "800", lineHeight: 20 },
+  tapAvatar: { color: "#888888", fontSize: 11, marginTop: 6 },
+  name: { color: "#FFFFFF", fontSize: 20, fontWeight: "800", paddingHorizontal: 20, marginTop: 4 },
+  uid: { color: "#999999", fontSize: 12, paddingHorizontal: 20, marginTop: 2 },
+  sectionLabel: { color: "#AAAAAA", fontSize: 12, fontWeight: "700", paddingHorizontal: 20, marginTop: 16, marginBottom: 8 },
+  bioText: { color: "#FFFFFF", fontSize: 14, lineHeight: 20 },
+  bioTapHint: { color: "#777777", fontSize: 11, marginTop: 6 },
+  bioEditTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 },
+  doneBtn: { backgroundColor: "#FFFFFF", paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20 },
+  doneBtnText: { color: "#000000", fontSize: 14, fontWeight: "800" },
+  famiBtnSmall: { backgroundColor: "#222222", borderWidth: 1, borderColor: "rgba(255,255,255,0.15)", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20 },
+  famiBtnSmallText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  bioInput: { color: "#FFFFFF", fontSize: 14, lineHeight: 20, padding: 4, minHeight: 84, textAlignVertical: "top" },
+  stat: { flex: 1, alignItems: "center" },
+  statNum: { color: "#FFFFFF", fontSize: 17, fontWeight: "800" },
+  statLabel: { color: "#AAAAAA", fontSize: 12, marginTop: 2 },
+  statDivider: { width: 1, backgroundColor: "rgba(255,255,255,0.12)" },
+  privacyRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 8 },
+  privacyTitle: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
+  privacySub: { color: "#999999", fontSize: 11, marginTop: 2 },
+  toggle: { backgroundColor: "#222222", borderWidth: 1, borderColor: "rgba(255,255,255,0.15)", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20 },
+  toggleOn: { backgroundColor: "#333333", borderColor: "#FFFFFF" },
+  toggleText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
+  privacyDivider: { height: 1, backgroundColor: "rgba(255,255,255,0.10)" },
+  viewersRow: { paddingHorizontal: 16 },
+  viewer: { width: 62, alignItems: "center", marginRight: 10 },
+  viewerAvatar: { width: 48, height: 48, borderRadius: 24 },
+  viewerAvatarEmpty: { backgroundColor: "#222222", alignItems: "center", justifyContent: "center" },
+  viewerName: { color: "#FFFFFF", fontSize: 11, marginTop: 4 },
+  viewerTime: { color: "#777777", fontSize: 10 },
+  emptySmall: { color: "#777777", fontSize: 12, paddingHorizontal: 20 },
+  realTab: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 9, borderRadius: 10 },
+  realTabActive: { backgroundColor: "#FFFFFF" },
+  realTabText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  realTabTextActive: { color: "#000000" },
+  privateNote: { color: "#AAAAAA", fontSize: 12, paddingHorizontal: 20, marginTop: 8 },
+  noVideos: { alignItems: "center", paddingHorizontal: 20, paddingVertical: 28 },
+  noVideosTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
+  noVideosSub: { color: "#999999", fontSize: 12, textAlign: "center", marginTop: 6, lineHeight: 18 },
+  uploadBtn: { backgroundColor: "#FFFFFF", paddingHorizontal: 18, paddingVertical: 10, borderRadius: 20, marginTop: 12 },
+  uploadBtnText: { color: "#000000", fontSize: 13, fontWeight: "800" },
+  videoGrid: { paddingHorizontal: 16, paddingTop: 12, gap: 6 },
+  videoCell: { flex: 1 / 3, aspectRatio: 0.75, borderRadius: 10, overflow: "hidden", backgroundColor: "#141414", margin: 3 },
+  videoThumb: { width: "100%", height: "100%" },
+  videoThumbEmpty: { backgroundColor: "#2A2A2A", alignItems: "center", justifyContent: "center", gap: 4 },
+  autoThumbText: { color: "#888888", fontSize: 10, fontWeight: "700" },
+  videoLikes: { position: "absolute", left: 6, bottom: 6, flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: "rgba(0,0,0,0.6)", paddingHorizontal: 6, paddingVertical: 3, borderRadius: 10 },
+  videoLikesText: { color: "#FFFFFF", fontSize: 11, fontWeight: "700" },
+  previewOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.9)", alignItems: "center", justifyContent: "center", padding: 20 },
+  previewImage: { width: 300, height: 300, borderRadius: 150 },
+  previewHint: { color: "#AAAAAA", fontSize: 12, marginTop: 16, textAlign: "center" },
+  videoPlace: { flex: 1, backgroundColor: "#000000", paddingTop: 50 },
+  videoPlaceTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16 },
+  videoPlaceClose: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.12)", alignItems: "center", justifyContent: "center" },
+  videoPlaceCloseText: { color: "#FFFFFF", fontSize: 16 },
+  videoPlaceTitle: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  videoPlaceShare: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.12)", alignItems: "center", justifyContent: "center" },
+  videoPlacePlayer: { flex: 1, justifyContent: "center", paddingHorizontal: 16, paddingTop: 12 },
+  videoPlayer: { width: "100%", height: 420, backgroundColor: "#000000", borderRadius: 14, overflow: "hidden" },
+  videoPlaceName: { color: "#FFFFFF", fontSize: 16, fontWeight: "800", textAlign: "center", marginTop: 12 },
+  videoPlaceSub: { color: "#999999", fontSize: 12, textAlign: "center", marginTop: 6, lineHeight: 18 },
+  videoShareTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "800", marginBottom: 12 },
+  videoShareRow: { flexDirection: "row", gap: 10 },
+  shareBigBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#FFFFFF", paddingVertical: 12, borderRadius: 12 },
+  shareBigBtnText: { color: "#000000", fontSize: 14, fontWeight: "800" },
+  repostBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: "#222222", borderWidth: 1, borderColor: "rgba(255,255,255,0.15)", paddingVertical: 12, borderRadius: 12 },
+  repostBtnText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
+  shareRowBtn: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12 },
+  shareRowBtnText: { color: "#FFFFFF", fontSize: 14 },
+  videoShareCancel: { color: "#999999", fontSize: 13, textAlign: "center", marginTop: 6 },
+  videoPlaceShareBar: { marginHorizontal: 16, marginBottom: 20, backgroundColor: "#FFFFFF", paddingVertical: 13, borderRadius: 20, alignItems: "center" },
+  videoPlaceShareBarText: { color: "#000000", fontSize: 14, fontWeight: "800" },
+  shareOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.7)", alignItems: "center", justifyContent: "flex-end", padding: 16, paddingBottom: 32 },
+  shareTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  shareTitle: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
+  shareClose: { width: 30, height: 30, borderRadius: 15, backgroundColor: "rgba(255,255,255,0.12)", alignItems: "center", justifyContent: "center" },
+  shareCloseText: { color: "#FFFFFF", fontSize: 14 },
+  qrBox: { alignItems: "center", backgroundColor: "#FFFFFF", borderRadius: 14, paddingVertical: 16, marginTop: 14 },
+  qrName: { color: "#000000", fontSize: 13, fontWeight: "700", marginTop: 8 },
+  scanBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#222222", borderWidth: 1, borderColor: "rgba(255,255,255,0.15)", paddingVertical: 12, borderRadius: 12, marginTop: 12 },
+  scanBtnText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
+  shareLinkLabel: { color: "#AAAAAA", fontSize: 12, marginTop: 14, marginBottom: 6 },
+  shareLinkBox: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.12)", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
+  shareLinkText: { color: "#FFFFFF", fontSize: 12, flex: 1 },
+  copyText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800", marginLeft: 8 },
+});
