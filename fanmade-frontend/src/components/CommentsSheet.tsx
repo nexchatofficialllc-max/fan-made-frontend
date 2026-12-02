@@ -4,9 +4,9 @@ import { View, Text, FlatList, TextInput, Pressable, StyleSheet, KeyboardAvoidin
 import { getComments, addComment, likeComment, replyToComment, askFami, Comment } from "../lib/comments";
 import WhisperSheet from "./WhisperSheet";
 
-type Props = { visible: boolean; onClose: () => void; contentId?: string; videoId?: string; currentUserId?: string };
+type Props = { visible: boolean; onClose: () => void; contentId?: string; videoId?: string; currentUserId?: string; onCommentAdded?: () => void };
 
-export default function CommentsSheet({ visible, onClose, contentId, videoId, currentUserId = "current-user-id" }: Props) {
+export default function CommentsSheet({ visible, onClose, contentId, videoId, currentUserId = "current-user-id", onCommentAdded }: Props) {
   const realContentId = contentId || videoId || "";
   const [comments, setComments] = useState<Comment[]>([]);
   const [text, setText] = useState("");
@@ -30,6 +30,7 @@ export default function CommentsSheet({ visible, onClose, contentId, videoId, cu
       else await addComment(realContentId, currentUserId, text);
       setText(""); setReplyTo(null); setMode("comment");
       refresh();
+      try { onCommentAdded?.(); } catch {}
     } catch (e: any) { alert(e.message); }
   }
   async function handleDelete(id: string) {
