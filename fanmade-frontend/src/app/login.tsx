@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -9,12 +11,15 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Platform } from "react-native";
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
+import * as WebBrowser from "expo-web-browser";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { safeBack } from "../lib/safe-back";
-// import { supabase } from "../lib/supabase"; // <- connect this when Supabase is ready
+import { supabase } from "../lib/supabase";
+
+WebBrowser.maybeCompleteAuthSession();
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -22,151 +27,126 @@ export default function LoginScreen() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState("");
-  const [pendingApproval, setPendingApproval] = useState(false);
-  const [humanCheck, setHumanCheck] = useState(false);
 
-  // Device name for Approve / Decline — shows on your other device
   const deviceName = `${Platform.OS === "ios" ? "iPhone" : "Android"} • ${Platform.Version} • This device`;
 
   function isValidEmail(v: string) {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim().toLowerCase());
   }
 
-  async function handleContinue() {
+  async function saveLogin(
+    uid: string,
+    userEmail: string,
+    loopaName: string,
+    heyloName: string
+  ) {
+    await AsyncStorage.setItem("loopa_uid", uid);
+    await AsyncStorage.setItem("loopa_email", userEmail);
+    await AsyncStorage.setItem("loopa_username", loopaName);
+    await AsyncStorage.setItem("heylo_username", heyloName);
+    await AsyncStorage.setItem("loopa_uid_display", `LOOPA-${loopaName.toLowerCase()}`);
+    await AsyncStorage.setItem("loopa_logged_in", "1");
+    await AsyncStorage.setItem("loopa_device", deviceName);
+  }
+  async function handleLogin() {
     setError("");
-
-    if (!email.trim()) {
-      setError("Please enter your email.");
-      return;
-    }
-    if (!isValidEmail(email)) {
-      setError("That email doesn't look right. Check it and try again.");
+    if (!email.trim() || !isValidEmail(email)) {
+      setError("Please enter a valid email.");
       return;
     }
     if (!password) {
       setError("Please enter your password.");
       return;
     }
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters.");
-      return;
-    }
-    if (!humanCheck) {
-      setError("Please confirm you're human to continue.");
-      return;
-    }
-
     setLoading(true);
-
     try {
-      // --- REAL AUTH — uncomment when Supabase is connected ---
-      // const { data, error: authError } = await supabase.auth.signInWithPassword({
-      //   email: email.trim().toLowerCase(),
-      //   password,
-      // });
-      // if (authError) throw authError;
-      //
-      // // Check if this device is trusted. If NOT trusted -> Approve / Decline
-      // const { data: device } = await supabase
-      //   .from("trusted_devices")
-      //   .select("*")
-      //   .eq("user_id", data.user.id)
-      //   .eq("device_name", deviceName)
-      //   .single();
-      //
-      // if (!device) {
-      //   // Create pending request — your other device gets Approve / Decline
-      //   await supabase.from("device_requests").insert({
-      //     user_id: data.user.id,
-      //     device_name: deviceName,
-      //     status: "pending",
-      //   });
-      //   setPendingApproval(true);
-      //   return;
-      // }
-      //
-      // // Trusted device -> go in. One account = Loopa + Heylo
-      // router.replace("/(tabs)");
-
-      // --- TEMP until Supabase is connected: simulate new-device flow ---
-      // Remove this block once the Supabase code above is uncommented
-      await new Promise((r) => setTimeout(r, 800));
-      setPendingApproval(true);
+      const cleanEmail = email.trim().toLowerCase();
+      const { data, error: loginError } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+      });
+      if (loginError) throw loginError;
+      const user = data.user;
+      if (!user) throw new Error("Login did not return user. Try again.");
+      let loopaName = cleanEmail.split("@")[0].replace(/[^a-z0-9_]/g, "").slice(0, 20);
+      let heyloName = loopaName;
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("loopa_username, heylo_username")
+        .eq("id", user.id)
+        .single();
+      if (profile?.loopa_username) loopaName = profile.loopa_username;
+      if (profile?.heylo_username) heyloName = profile.heylo_username;
+      await saveLogin(user.id, cleanEmail, loopaName, heyloName);
+      router.replace("/(tabs)");
     } catch (e: any) {
-      setError(e?.message || "Couldn't log you in. Try again.");
+      setError(e?.message || "Couldn't log in. Try again.");
     } finally {
       setLoading(false);
     }
   }
 
-  async function handleForgotPassword() {
-    if (!isValidEmail(email)) {
-      setError("Enter your email first, then tap Forgot password.");
-      return;
-    }
-    // await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase());
+  async function handleGoogle() {
     setError("");
-    // Show success inline — don't use Alert for this
-    setError("Reset link sent. Check your email.");
+    setGoogleLoading(true);
+    try {
+      const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: "loopa://auth-callback" },
+      });
+      if (oauthError) throw oauthError;
+      if (data?.url) {
+        const result: any = await WebBrowser.openAuthSessionAsync(data.url, "loopa://auth-callback");
+        if (result?.type !== "success") {
+          setGoogleLoading(false);
+          return;
+        }
+        const { data: sessionData } = await supabase.auth.getSession();
+        const user = sessionData?.session?.user;
+        if (!user) throw new Error("Google login did not return user.");
+        let gName = (user.user_metadata?.full_name || user.email?.split("@")[0] || "user")
+          .toLowerCase()
+          .replace(/[^a-z0-9_]/g, "")
+          .slice(0, 20);
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("loopa_username, heylo_username")
+          .eq("id", user.id)
+          .single();
+        if (profile?.loopa_username) gName = profile.loopa_username;
+        const heyloName = profile?.heylo_username || gName;
+        if (!profile) {
+          await supabase.from("profiles").insert({
+            id: user.id,
+            email: user.email || "",
+            loopa_username: gName,
+            heylo_username: heyloName,
+            loopa_uid: `LOOPA-${gName}`,
+          });
+        }
+        await saveLogin(user.id, user.email || "", gName, heyloName);
+        router.replace("/(tabs)");
+      }
+    } catch (e: any) {
+      setError(e?.message || "Google sign-in failed. Try again.");
+    } finally {
+      setGoogleLoading(false);
+    }
   }
-
-  // --- PENDING APPROVAL SCREEN — new device waits here ---
-  if (pendingApproval) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.content}>
-          <TouchableOpacity onPress={() => setPendingApproval(false)}>
-            <Text style={styles.back}>‹ Back</Text>
-          </TouchableOpacity>
-
-          <Animated.View entering={FadeInUp.duration(400)}>
-            <View style={styles.glassCard}>
-              <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
-              <LinearGradient
-                colors={["rgba(255,255,255,0.18)", "rgba(255,255,255,0.05)", "rgba(0,0,0,0.55)"]}
-                locations={[0, 0.35, 1]}
-                style={StyleSheet.absoluteFill}
-              />
-              <View style={styles.topReflection} />
-              <Text style={styles.pendingIcon}>◐</Text>
-              <Text style={styles.pendingTitle}>Waiting for approval</Text>
-              <Text style={styles.pendingText}>
-                We sent an Approve / Decline request to your other device for:
-              </Text>
-              <Text style={styles.deviceName}>{deviceName}</Text>
-              <Text style={styles.pendingText}>
-                Open Loopa on your other device and tap Approve to continue here. Tap Decline if this wasn't you.
-              </Text>
-              <View style={styles.pendingRow}>
-                <ActivityIndicator color="#FFFFFF" />
-                <Text style={styles.pendingWaiting}>Waiting...</Text>
-              </View>
-              <TouchableOpacity
-                style={styles.cancelButton}
-                onPress={() => setPendingApproval(false)}
-              >
-                <Text style={styles.cancelText}>Cancel request</Text>
-              </TouchableOpacity>
-            </View>
-          </Animated.View>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        <TouchableOpacity onPress={() => safeBack(router, "/(tabs)")}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+        <TouchableOpacity onPress={() => safeBack(router, "/signup")}>
           <Text style={styles.back}>‹ Back</Text>
         </TouchableOpacity>
 
         <Animated.View entering={FadeInDown.duration(300)}>
-          <Text style={styles.smallLabel}>LOOPA + HEYLO</Text>
+          <Text style={styles.smallLabel}>LOOPA + HEYLO • ONE ACCOUNT</Text>
           <Text style={styles.title}>Welcome back</Text>
           <Text style={styles.subtitle}>
-            Log in to your existing LOOPA account. One account, one payment — works in Loopa and Heylo.
+            Log in to Loopa + Heylo with one account. Your videos, follows, and chats stay with you.
           </Text>
         </Animated.View>
 
@@ -179,6 +159,26 @@ export default function LoginScreen() {
               style={StyleSheet.absoluteFill}
             />
             <View style={styles.topReflection} />
+
+            <TouchableOpacity
+              style={styles.googleBtn}
+              activeOpacity={0.8}
+              onPress={handleGoogle}
+              disabled={googleLoading || loading}
+            >
+              {googleLoading ? (
+                <ActivityIndicator color="#000000" />
+              ) : (
+                <Text style={styles.googleBtnText}>G  Continue with Google</Text>
+              )}
+            </TouchableOpacity>
+            <Text style={styles.googleHint}>Log in fast with the Google you signed up with.</Text>
+
+            <View style={styles.orRow}>
+              <View style={styles.orLine} />
+              <Text style={styles.orText}>or with email</Text>
+              <View style={styles.orLine} />
+            </View>
 
             <Text style={styles.label}>Email</Text>
             <TextInput
@@ -204,69 +204,71 @@ export default function LoginScreen() {
                 autoCorrect={false}
                 style={[styles.input, styles.passwordInput]}
               />
-              <TouchableOpacity
-                onPress={() => setShowPassword(!showPassword)}
-                style={styles.showButton}
-              >
+              <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.showButton}>
                 <Text style={styles.showText}>{showPassword ? "Hide" : "Show"}</Text>
               </TouchableOpacity>
             </View>
-
-            <TouchableOpacity onPress={handleForgotPassword}>
-              <Text style={styles.forgot}>Forgot password?</Text>
-            </TouchableOpacity>
-
-            {/* Human verification — real CAPTCHA connects here */}
             <TouchableOpacity
-              style={[styles.humanBox, humanCheck && styles.humanBoxChecked]}
-              onPress={() => setHumanCheck(!humanCheck)}
+              onPress={async () => {
+                if (!email.trim() || !isValidEmail(email)) {
+                  setError("Enter your email first, then tap Forgot password.");
+                  return;
+                }
+                setLoading(true);
+                try {
+                  const { error: resetError } = await supabase.auth.resetPasswordForEmail(
+                    email.trim().toLowerCase()
+                  );
+                  if (resetError) throw resetError;
+                  setError("Reset link sent. Check your email.");
+                } catch (e: any) {
+                  setError(e?.message || "Couldn't send reset link.");
+                } finally {
+                  setLoading(false);
+                }
+              }}
             >
-              <View style={[styles.checkbox, humanCheck && styles.checkboxChecked]}>
-                {humanCheck && <Text style={styles.checkMark}>✓</Text>}
-              </View>
-              <Text style={styles.humanText}>I'm not a robot</Text>
-              <Text style={styles.humanSub}>Human verification</Text>
+              <Text style={styles.forgotText}>Forgot password?</Text>
             </TouchableOpacity>
 
-            {!!error && (
-              <Text style={styles.errorText}>{error}</Text>
-            )}
+            {!!error && <Text style={styles.errorText}>{error}</Text>}
 
             <TouchableOpacity
               style={[styles.button, loading && styles.buttonDisabled]}
               activeOpacity={0.8}
-              onPress={handleContinue}
+              onPress={handleLogin}
               disabled={loading}
             >
-              {loading ? (
-                <ActivityIndicator color="#000000" />
-              ) : (
-                <Text style={styles.buttonText}>Continue</Text>
-              )}
+              {loading ? <ActivityIndicator color="#000000" /> : <Text style={styles.buttonText}>Log In</Text>}
             </TouchableOpacity>
 
-            <Text style={styles.deviceHint}>
-              Logging in from: {deviceName}
-            </Text>
-            <Text style={styles.deviceHint2}>
-              New device? Your other device will get Approve / Decline.
-            </Text>
+            <Text style={styles.deviceHint}>Logging in from: {deviceName}</Text>
+            <Text style={styles.deviceHint2}>This device stays logged in. App will not forget you.</Text>
+
+            <View style={styles.helpBox}>
+              <Text style={styles.helpTitle}>Trouble logging in?</Text>
+              <Text style={styles.helpText}>
+                Make sure you use the same email you signed up with. If you signed up with Google, use Continue with Google, not email password.
+              </Text>
+            </View>
           </View>
         </Animated.View>
 
-        <TouchableOpacity
-          style={styles.signupLink}
-          onPress={() => router.push("./signup")}
-        >
+        <TouchableOpacity style={styles.signupLink} onPress={() => router.push("./signup")}>
           <Text style={styles.signupText}>
-            Don't have an account? <Text style={styles.signupBold}>Sign up</Text>
+            Don&apos;t have an account? <Text style={styles.signupBold}>Create account</Text>
           </Text>
         </TouchableOpacity>
-      </View>
+
+        <TouchableOpacity style={styles.signupLink} onPress={() => router.replace("/(tabs)")}>
+          <Text style={styles.signupText}>
+            Just want to watch? <Text style={styles.signupBold}>Continue without login</Text>
+          </Text>
+        </TouchableOpacity>
+      </ScrollView>
     </SafeAreaView>
   );
 }
-
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -274,6 +276,7 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 20,
+    paddingBottom: 40,
   },
   back: {
     color: "#FFFFFF",
@@ -306,6 +309,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.30)",
     backgroundColor: "rgba(0,0,0,0.35)",
+    shadowColor: "#FFFFFF",
+    shadowOpacity: 0.12,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
   },
   topReflection: {
     position: "absolute",
@@ -315,12 +322,46 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: "rgba(255,255,255,0.70)",
   },
+  googleBtn: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    paddingVertical: 15,
+    alignItems: "center",
+    marginTop: 4,
+  },
+  googleBtnText: {
+    color: "#000000",
+    fontSize: 15,
+    fontWeight: "800",
+  },
+  googleHint: {
+    color: "#AAAAAA",
+    fontSize: 11,
+    textAlign: "center",
+    marginTop: 8,
+  },
+  orRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginVertical: 14,
+  },
+  orLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: "rgba(255,255,255,0.20)",
+  },
+  orText: {
+    color: "#AAAAAA",
+    fontSize: 12,
+    fontWeight: "700",
+  },
   label: {
     color: "#FFFFFF",
     fontSize: 12,
     fontWeight: "700",
     marginBottom: 8,
-    marginTop: 6,
+    marginTop: 8,
   },
   input: {
     minHeight: 52,
@@ -331,7 +372,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     color: "#FFFFFF",
     fontSize: 15,
-    marginBottom: 8,
+    marginBottom: 6,
   },
   passwordRow: {
     position: "relative",
@@ -350,56 +391,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "700",
   },
-  forgot: {
+  forgotText: {
     color: "#FFFFFF",
     fontSize: 13,
     fontWeight: "700",
     textAlign: "right",
     marginTop: 4,
-    marginBottom: 14,
-  },
-  humanBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 12,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.30)",
-    backgroundColor: "rgba(0,0,0,0.30)",
-    marginBottom: 12,
-    gap: 10,
-  },
-  humanBoxChecked: {
-    borderColor: "rgba(255,255,255,0.70)",
-    backgroundColor: "rgba(255,255,255,0.10)",
-  },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.50)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  checkboxChecked: {
-    backgroundColor: "#FFFFFF",
-    borderColor: "#FFFFFF",
-  },
-  checkMark: {
-    color: "#000000",
-    fontSize: 14,
-    fontWeight: "900",
-  },
-  humanText: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  humanSub: {
-    color: "#AAAAAA",
-    fontSize: 11,
-    marginLeft: "auto",
+    marginBottom: 8,
   },
   errorText: {
     color: "#FFFFFF",
@@ -440,9 +438,28 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginTop: 4,
   },
+  helpBox: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.20)",
+    backgroundColor: "rgba(255,255,255,0.06)",
+    padding: 12,
+    marginTop: 14,
+  },
+  helpTitle: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "800",
+    marginBottom: 4,
+  },
+  helpText: {
+    color: "#AAAAAA",
+    fontSize: 12,
+    lineHeight: 17,
+  },
   signupLink: {
     alignItems: "center",
-    marginTop: 22,
+    marginTop: 18,
   },
   signupText: {
     color: "#AAAAAA",
@@ -451,57 +468,5 @@ const styles = StyleSheet.create({
   signupBold: {
     color: "#FFFFFF",
     fontWeight: "800",
-  },
-  pendingIcon: {
-    color: "#FFFFFF",
-    fontSize: 44,
-    textAlign: "center",
-    marginBottom: 12,
-  },
-  pendingTitle: {
-    color: "#FFFFFF",
-    fontSize: 22,
-    fontWeight: "800",
-    textAlign: "center",
-    marginBottom: 10,
-  },
-  pendingText: {
-    color: "#AAAAAA",
-    fontSize: 13,
-    lineHeight: 19,
-    textAlign: "center",
-    marginBottom: 10,
-  },
-  deviceName: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "700",
-    textAlign: "center",
-    marginBottom: 10,
-  },
-  pendingRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    marginTop: 10,
-    marginBottom: 16,
-  },
-  pendingWaiting: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  cancelButton: {
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.30)",
-    borderRadius: 14,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  cancelText: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "700",
   },
 });
