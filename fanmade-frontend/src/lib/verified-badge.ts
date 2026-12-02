@@ -1,4 +1,4 @@
-// lib/verified-badge.ts — Piece 1 — Verified Badge Rules
+// lib/verified-badge.ts — CLEAN START — Piece 1 — Rules Only
 // GREY = New user — 0 to 29 days
 // PURPLE = Long-time user — 30+ days
 // BLUE = Only Loopa Team + Fami — never for normal users
@@ -31,7 +31,6 @@ export function meetsGoldRule(p: VerifiedProfile) {
   const videos = p.videos_count || 0;
   const views = p.total_views || 0;
   const strikes = p.strikes || 0;
-  // GOLD must be EARNED — all must be true
   if (days < 90) return false;
   if (fans < 1000) return false;
   if (videos < 30) return false;
@@ -41,14 +40,10 @@ export function meetsGoldRule(p: VerifiedProfile) {
 }
 
 export function getVerifiedBadge(p: VerifiedProfile): BadgeType {
-  // BLUE first — only Team + Fami can ever be blue
   if (p.is_fami) return "blue";
   if (p.is_loopa_team) return "blue";
-  // GOLD next — only if earned + approved
   if (p.is_gold_earned && meetsGoldRule(p)) return "gold";
-  // PURPLE — long-time user
   if (daysSinceJoined(p.created_at) >= 30) return "purple";
-  // GREY — new user
   return "grey";
 }
 
