@@ -422,10 +422,14 @@ export default function HomeScreen() {
     }
   }
 
-  function handleFollow(creator: string) {
-    setFollowedCreators((p) => (p.includes(creator) ? p : [...p, creator]));
+  async function handleFollow(creator: string) {
+    try {
+      const r = await toggleFollow(creator, currentUserId);
+      setFollowedCreators((p) => (r.followed ? [...new Set([...p, creator])] : p.filter((x) => x !== creator)));
+    } catch {
+      setFollowedCreators((p) => (p.includes(creator) ? p : [...p, creator]));
+    }
   }
-
   function onScroll(e: any) {
     const y = e.nativeEvent.contentOffset.y;
     const idx = Math.round(y / height);
