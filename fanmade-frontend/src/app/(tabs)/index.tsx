@@ -427,6 +427,13 @@ export default function HomeScreen() {
       setSavedIds((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
     }
   }
+  async function handleShare(item: VideoItem) {
+    setShareFor(item);
+    try {
+      const r = await addShare(item.id, currentUserId);
+      if (r.count) setVideos((prev) => prev.map((v) => (v.id === item.id ? { ...v, shares: r.count } : v)));
+    } catch {}
+  }
 
   async function handleFollow(creator: string) {
     try {
@@ -479,7 +486,7 @@ export default function HomeScreen() {
               onFollow={handleFollow}
               onLike={() => handleLike(item.id)}
               onComment={() => setCommentsFor(item.id)}
-              onShare={() => setShareFor(item)}
+                            onShare={() => handleShare(item)}
               onSave={() => handleSave(item.id)}
               onOpenProfile={(creator: string) => router.push({ pathname: "/profile/[creator]", params: { creator } })}
               bottomOffset={insets.bottom}
