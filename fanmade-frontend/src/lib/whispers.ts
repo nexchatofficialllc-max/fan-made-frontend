@@ -2,7 +2,7 @@
 const WORKER = "https://fan-made-backend.nexchatofficialllc.workers.dev";
 export const MAX_WHISPER_MESSAGES = 20;
 
-export type 【entity-Whisper¦canonical_name=Whisper】 = {
+export type Whisper = {
   id: string;
   commentId: string;
   sender_id: string;
