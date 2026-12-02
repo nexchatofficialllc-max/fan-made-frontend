@@ -43,14 +43,19 @@ async function uploadImageToR2(localUri: string, folder: "avatars" | "banners"):
 
 // Thumbnail — image = itself, video = frame at 1 sec
 const thumbCache: Record<string, string> = {};
+function VideoThumbPlayer({ uri }: { uri: string }) {
+  const player = useVideoPlayer(uri, (p) => { p.muted = true; p.pause(); });
+  return <VideoView style={styles.videoThumb} player={player} contentFit="cover" />;
+}
+
 function AutoThumb({ item }: { item: VideoItem }) {
-  const [thumb, setThumb] = useState<string | null>(item.thumbnail || null);
-  useEffect(() => {
-    let alive = true;
-    async function make() {
-      if (item.thumbnail) return;
-      if (thumbCache[item.id]) { setThumb(thumbCache[item.id]); return; }
-      if (item.uri.includes(".jpg") || item.uri.includes(".png") || item.uri.includes(".webp")) { thumbCache[item.id] = item.uri; setThumb(item.uri); return; }
+  // 1. Has thumbnail -> use it
+  if (item.thumbnail) return <Image source={{ uri: item.thumbnail }} style={styles.videoThumb} />;
+  // 2. Image post -> image IS thumbnail
+  if (item.uri.includes(".jpg") || item.uri.includes(".png") || item.uri.includes(".webp")) return <Image source={{ uri: item.uri }} style={styles.videoThumb} />;
+  // 3. Video no thumbnail -> show video frame itself, never black
+  return <VideoThumbPlayer uri={item.uri} />;
+}
       // Try many parts of video — never leave it black
       const tries = [500, 1000, 2000, 3000, 5000];
       for (const t of tries) {
