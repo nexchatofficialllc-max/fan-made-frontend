@@ -24,9 +24,9 @@ export async function getFollowedCreators(currentUserId: string): Promise<string
 
 export async function getFans(creator: string): Promise<string[]> {
   try {
-    const res = await fetch(`${WORKER}/follows/fans?creator=${encodeURIComponent(creator)}`);
+    const res = await fetch(`${WORKER}/follows?creator=${encodeURIComponent(creator)}`);
     const data = await res.json().catch(() => []);
-    const list = Array.isArray(data) ? data : data?.fans || data?.followers || [];
+    const list = Array.isArray(data) ? data : data?.follows || data?.fans || data?.followers || [];
     return list.map((x: any) => String(typeof x === "string" ? x : x.user_id || x.follower_id || x.userId || x.id || "")).filter(Boolean);
   } catch {
     return [];
