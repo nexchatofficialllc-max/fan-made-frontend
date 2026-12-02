@@ -1,6 +1,7 @@
-// components/VerifiedBadge.tsx — Piece 2 — Badge UI
+// components/VerifiedBadge.tsx — CLEAN START — Piece 2 — Smooth
 import React, { useState } from "react";
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import Animated, { FadeIn, ZoomIn } from "react-native-reanimated";
 import { getVerifiedBadge, getBadgeConfig, getBadgeEmoji, VerifiedProfile } from "../lib/verified-badge";
 
 export default function VerifiedBadge({ profile, size = 18, showLabel = false }: { profile: VerifiedProfile; size?: number; showLabel?: boolean }) {
@@ -8,35 +9,37 @@ export default function VerifiedBadge({ profile, size = 18, showLabel = false }:
   const type = getVerifiedBadge(profile);
   const cfg = getBadgeConfig(type);
   const emoji = getBadgeEmoji(type);
-
   return (
     <>
-      <TouchableOpacity onPress={() => setShowInfo(true)} activeOpacity={0.8} style={[styles.row, { height: size + 6 }]}>
-        <View style={[styles.badge, { width: size, height: size, borderRadius: size / 2, backgroundColor: cfg.color, shadowColor: cfg.color, shadowOpacity: 0.9, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 8 }]}>
-          <Text style={[styles.check, { fontSize: size * 0.62, lineHeight: size }]}>{emoji}</Text>
-        </View>
-        {showLabel ? <Text style={[styles.label, { color: cfg.color, fontSize: size * 0.66 }]}>{cfg.label}</Text> : null}
-      </TouchableOpacity>
-
+      <Animated.View entering={FadeIn.duration(300).delay(120).withInitialValues({ opacity: 0 })}>
+        <Animated.View entering={ZoomIn.duration(350).delay(120).withInitialValues({ transform: [{ scale: 0.5 }] })}>
+          <TouchableOpacity onPress={() => setShowInfo(true)} activeOpacity={0.8} style={[styles.row, { height: size + 6 }]}>
+            <View style={[styles.badge, { width: size, height: size, borderRadius: size / 2, backgroundColor: cfg.color, shadowColor: cfg.color, shadowOpacity: 0.9, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 8 }]}>
+              <Text style={[styles.check, { fontSize: size * 0.62, lineHeight: size }]}>{emoji}</Text>
+            </View>
+            {showLabel ? <Text style={[styles.label, { color: cfg.color, fontSize: size * 0.66 }]}>{cfg.label}</Text> : null}
+          </TouchableOpacity>
+        </Animated.View>
+      </Animated.View>
       <Modal visible={showInfo} transparent animationType="fade" onRequestClose={() => setShowInfo(false)}>
         <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={() => setShowInfo(false)}>
-          <View style={styles.card}>
-            <View style={[styles.bigBadge, { backgroundColor: cfg.color, shadowColor: cfg.color }]}>
-              <Text style={styles.bigCheck}>{emoji}</Text>
+          <Animated.View entering={ZoomIn.duration(280).withInitialValues({ transform: [{ scale: 0.85 }], opacity: 0 })}>
+            <View style={styles.card}>
+              <View style={[styles.bigBadge, { backgroundColor: cfg.color, shadowColor: cfg.color }]}>
+                <Text style={styles.bigCheck}>{emoji}</Text>
+              </View>
+              <Text style={[styles.bigLabel, { color: cfg.color }]}>{cfg.label}</Text>
+              <Text style={styles.bigDesc}>{cfg.desc}</Text>
+              <Text style={styles.listTitle}>How Verified Works:</Text>
+              <Text style={styles.listText}>• Grey = New user 0-29 days</Text>
+              <Text style={styles.listText}>• Purple = Long-time user 30+ days</Text>
+              <Text style={styles.listText}>• Blue = Only Loopa Team + Fami</Text>
+              <Text style={styles.listText}>• Gold = Earned — 90 days + 1K Fans + 30 Videos + 50K Views + 0 Strikes</Text>
+              <TouchableOpacity style={styles.closeBtn} onPress={() => setShowInfo(false)}>
+                <Text style={styles.closeText}>Close</Text>
+              </TouchableOpacity>
             </View>
-            <Text style={[styles.bigLabel, { color: cfg.color }]}>{cfg.label}</Text>
-            <Text style={styles.bigDesc}>{cfg.desc}</Text>
-
-            <Text style={styles.listTitle}>How Verified Works:</Text>
-            <Text style={styles.listText}>• Grey = New user 0-29 days</Text>
-            <Text style={styles.listText}>• Purple = Long-time user 30+ days</Text>
-            <Text style={styles.listText}>• Blue = Only Loopa Team + Fami</Text>
-            <Text style={styles.listText}>• Gold = Earned — 90 days + 1K Fans + 30 Videos + 50K Views + 0 Strikes</Text>
-
-            <TouchableOpacity style={styles.closeBtn} onPress={() => setShowInfo(false)}>
-              <Text style={styles.closeText}>Close</Text>
-            </TouchableOpacity>
-          </View>
+          </Animated.View>
         </TouchableOpacity>
       </Modal>
     </>
