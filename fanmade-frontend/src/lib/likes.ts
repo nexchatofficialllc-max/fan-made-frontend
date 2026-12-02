@@ -43,3 +43,16 @@ export async function getLikedVideoIds(userId: string): Promise<string[]> {
     return [];
   }
 }
+
+export async function getTotalLikes(videoIds: string[]): Promise<number> {
+  // For Profile - total likes on all your videos
+  try {
+    let total = 0;
+    for (const id of videoIds) {
+      total += await getLikeCount(id);
+    }
+    return total;
+  } catch {
+    return 0;
+  }
+}
