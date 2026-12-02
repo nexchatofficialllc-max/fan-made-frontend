@@ -9,7 +9,6 @@ import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Clipboard from "expo-clipboard";
 import { useVideoPlayer, VideoView } from "expo-video";
-import * as VideoThumbnails from "expo-video-thumbnails";
 
 const API_URL = "https://fan-made-backend.nexchatofficialllc.workers.dev";
 const USER_ID = "current-user-id";
