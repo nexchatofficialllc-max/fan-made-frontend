@@ -4,7 +4,7 @@ import { ActivityIndicator, Alert, Animated, Dimensions, FlatList, Pressable, St
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { Video, ResizeMode } from "expo-av";
+import { useVideoPlayer, VideoView } from "expo-video";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const API_URL = "https://fan-made-backend.nexchatofficialllc.workers.dev";
