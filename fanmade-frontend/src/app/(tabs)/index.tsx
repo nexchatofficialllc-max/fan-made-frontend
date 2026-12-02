@@ -1,4 +1,4 @@
-// app/(tabs)/index.tsx - Loopa Home - Piece 1
+// app/(tabs)/index.tsx - Loopa Home - Same UI - Piece 1
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter, useFocusEffect } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -9,6 +9,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import CommentsSheet from "../../components/CommentsSheet";
 import ShareSheet from "../../components/ShareSheet";
 import { toggleSave } from "../../lib/saved";
+import { toggleLike, getLikedVideoIds } from "../../lib/likes";
 import { useLanguage } from "../../lib/language";
 
 const WORKER = "https://fan-made-backend.nexchatofficialllc.workers.dev";
@@ -93,6 +94,7 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
   const sideTimer = useRef<any>(null);
   const floatAnim = useRef(new Animated.Value(0)).current;
   const spinAnim = useRef(new Animated.Value(0)).current;
+  const fireAnim = useRef(new Animated.Value(0)).current;
 
   const player = useVideoPlayer(!isImage ? item.uri : "", (p: any) => {
     p.loop = true;
@@ -118,6 +120,8 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
   }, [floatAnim, spinAnim]);
 
   const spin = spinAnim.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
+  const fireScale = fireAnim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.5, 1.2, 1] });
+  const fireOpacity = fireAnim.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 1, 0] });
   function doSeek(delta: number) {
     if (isImage) return;
     try {
@@ -142,10 +146,17 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
   }
 
   function doLikeFire() {
-    if (!isLiked) onLike();
+    const wasLiked = isLiked;
+    onLike();
+    if (wasLiked) return;
     setShowFire(true);
+    fireAnim.setValue(0);
+    Animated.sequence([
+      Animated.spring(fireAnim, { toValue: 0.5, useNativeDriver: true, friction: 5, tension: 100 }),
+      Animated.timing(fireAnim, { toValue: 1, duration: 500, useNativeDriver: true }),
+    ]).start();
     if (fireTimer.current) clearTimeout(fireTimer.current);
-    fireTimer.current = setTimeout(() => setShowFire(false), 900);
+    fireTimer.current = setTimeout(() => { setShowFire(false); fireAnim.setValue(0); }, 900);
   }
 
   function handleCenterTap() {
@@ -205,7 +216,7 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
   const musicLabel = item.music && item.music !== "" ? item.music : "Original Sound";
   const isOriginal = musicLabel === "Original Sound";
   const soundText = isOriginal ? "Original Sound" : `${musicLabel} • Loopa`;
-  const likeCount = item.likes + (isLiked ? 1 : 0);
+  const likeCount = item.likes;
   return (
     <View style={[styles.videoPage, { height }]} {...panResponder.panHandlers}>
       {isImage ? (
@@ -231,9 +242,9 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
         </View>
       )}
       {showFire && (
-        <View style={styles.fireOverlay} pointerEvents="none">
+        <Animated.View style={[styles.fireOverlay, { opacity: fireOpacity, transform: [{ scale: fireScale }] }]} pointerEvents="none">
           <Text style={{ fontSize: 100 }}>🔥</Text>
-        </View>
+        </Animated.View>
       )}
       {showFanMsg && (
         <View style={[styles.fanToast, { bottom: 150 + bottomOffset }]} pointerEvents="none">
@@ -265,7 +276,7 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
       <Animated.View style={[styles.actions, { bottom: 16 + bottomOffset, transform: [{ translateY: floatAnim }] }]}>
         <Pressable style={styles.avatarWrap} onPress={() => onOpenProfile && onOpenProfile(item.creator)}>
           <View style={styles.avatarCircle}>
-            <Text style={styles.avatarLetter}>{(item.creator || "L").slice(0, 1).toUpperCase()}</Text>
+            <Text style={styles.avatarLetter}>{(item.creator || "").slice(0, 1).toUpperCase()}</Text>
           </View>
         </Pressable>
         <Pressable style={styles.actionButton} onPress={doLikeFire}>
@@ -291,9 +302,9 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
               <View style={{ position: "absolute", top: 3, left: 19, width: 6, height: 6, borderRadius: 3, backgroundColor: "#FFFFFF" }} />
             </Animated.View>
             {isOriginal ? (
-              <Text style={styles.musicAvatarText}>{(item.creator || "L").slice(0, 1).toUpperCase()}</Text>
+              <Text style={styles.musicAvatarText}>{(item.creator || "").slice(0, 1).toUpperCase()}</Text>
             ) : (
-              <Text style={styles.musicAvatarText}>L</Text>
+              <Text style={styles.musicAvatarText}>♪</Text>
             )}
           </View>
           <Text style={styles.actionText}>{isOriginal ? "Original" : "Loopa"}</Text>
@@ -302,6 +313,37 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
     </View>
   );
 }
+function LoadingDots() {
+  const d1 = useRef(new Animated.Value(0)).current;
+  const d2 = useRef(new Animated.Value(0)).current;
+  const d3 = useRef(new Animated.Value(0)).current;
+  const [colorIndex, setColorIndex] = useState(0);
+  const colors = ["#FFFFFF", "#FF6B6B", "#FFD93D", "#6BCBFF", "#B388FF"];
+  useEffect(() => {
+    const bounce = (anim: Animated.Value, delay: number) => {
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(delay),
+          Animated.timing(anim, { toValue: -12, duration: 300, useNativeDriver: true }),
+          Animated.timing(anim, { toValue: 0, duration: 300, useNativeDriver: true }),
+        ])
+      ).start();
+    };
+    bounce(d1, 0);
+    bounce(d2, 150);
+    bounce(d3, 300);
+    const t = setInterval(() => setColorIndex((p) => (p + 1) % colors.length), 600);
+    return () => clearInterval(t);
+  }, [d1, d2, d3]);
+  return (
+    <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
+      <Animated.View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: colors[colorIndex % colors.length], transform: [{ translateY: d1 }] }} />
+      <Animated.View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: colors[(colorIndex + 1) % colors.length], transform: [{ translateY: d2 }] }} />
+      <Animated.View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: colors[(colorIndex + 2) % colors.length], transform: [{ translateY: d3 }] }} />
+    </View>
+  );
+}
+
 export default function HomeScreen() {
   const { t } = useLanguage();
   const router = useRouter();
@@ -341,17 +383,31 @@ export default function HomeScreen() {
           shares: Number(p.shares || p.shareCount || p.share_count || 0),
         }));
       setVideos(mapped);
+      try {
+        const liked = await getLikedVideoIds(currentUserId);
+        setLikedIds(liked);
+      } catch {}
     } catch {
       setVideos([]);
     }
     setLoading(false);
-  }, []);
+  }, [currentUserId]);
 
   useFocusEffect(
     useCallback(() => {
       loadVideos();
     }, [loadVideos])
   );
+
+  async function handleLike(id: string) {
+    try {
+      const r = await toggleLike(id, currentUserId);
+      setLikedIds((p) => (r.liked ? [...new Set([...p, id])] : p.filter((x) => x !== id)));
+      setVideos((prev) => prev.map((v) => (v.id === id ? { ...v, likes: Math.max(0, r.count || v.likes) } : v)));
+    } catch {
+      setLikedIds((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+    }
+  }
 
   async function handleSave(id: string) {
     try {
@@ -377,7 +433,7 @@ export default function HomeScreen() {
   if (loading) {
     return (
       <View style={styles.loadingWrap}>
-        <Text style={styles.loadingL}>L</Text>
+        <LoadingDots />
       </View>
     );
   }
@@ -406,7 +462,7 @@ export default function HomeScreen() {
               isSaved={savedIds.includes(item.id)}
               isFollowed={followedCreators.includes(item.creator)}
               onFollow={handleFollow}
-              onLike={() => setLikedIds((p) => (p.includes(item.id) ? p.filter((x) => x !== item.id) : [...p, item.id]))}
+              onLike={() => handleLike(item.id)}
               onComment={() => setCommentsFor(item.id)}
               onShare={() => setShareFor(item)}
               onSave={() => handleSave(item.id)}
@@ -448,39 +504,38 @@ const styles = StyleSheet.create({
   topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 4, paddingLeft: 18, paddingRight: 12 },
   topTabText: { color: "rgba(255,255,255,0.60)", fontSize: 16, fontWeight: "700", textAlign: "center" },
   topTabTextActive: { color: "#FFFFFF", fontSize: 17, fontWeight: "900" },
-  searchButton: { width: 42, height: 42, alignItems: "center", justifyContent: "center", overflow: "hidden", borderRadius: 21, borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", backgroundColor: "rgba(255,255,255,0.08)" },
+  searchButton: { width: 42, height: 42, alignItems: "center", justifyContent: "center", borderRadius: 21, overflow: "hidden" },
   loadingWrap: { flex: 1, backgroundColor: "#000000", alignItems: "center", justifyContent: "center" },
-  loadingL: { color: "#FFFFFF", fontSize: 72, fontWeight: "900" },
-  emptyWrap: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 24 },
-  emptyTitle: { color: "#FFFFFF", fontSize: 18, fontWeight: "800", textAlign: "center" },
-  emptyText: { color: "rgba(255,255,255,0.65)", fontSize: 14, textAlign: "center", marginTop: 8 },
+  emptyWrap: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
+  emptyTitle: { color: "#FFFFFF", fontSize: 20, fontWeight: "800", textAlign: "center", marginBottom: 8 },
+  emptyText: { color: "rgba(255,255,255,0.60)", fontSize: 14, textAlign: "center", lineHeight: 20 },
   tapZones: { ...StyleSheet.absoluteFill, flexDirection: "row" },
   tapSide: { flex: 1 },
   tapCenter: { flex: 2 },
-  seekFlash: { position: "absolute", top: "45%", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.55)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
-  seekLeft: { left: 20 },
-  seekRight: { right: 20 },
-  seekText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
-  pauseOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
-  fireOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
-  fanToast: { position: "absolute", left: 20, right: 20, alignItems: "center", paddingVertical: 10, borderRadius: 999, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
+  seekFlash: { position: "absolute", top: "45%", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.55)" },
+  seekLeft: { left: 30 },
+  seekRight: { right: 30 },
+  seekText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  pauseOverlay: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
+  fireOverlay: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
+  fanToast: { position: "absolute", alignSelf: "center", flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
   fanToastText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
-  videoInfo: { position: "absolute", left: 14, right: 78, bottom: 12 },
-  creatorRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  creator: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
-  fanBtn: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: "#FFFFFF" },
-  fanBtnText: { color: "#000000", fontSize: 12, fontWeight: "800" },
-  title: { color: "#FFFFFF", fontSize: 14, fontWeight: "700", marginTop: 6 },
-  description: { color: "rgba(255,255,255,0.85)", fontSize: 13, marginTop: 4 },
+  videoInfo: { position: "absolute", left: 12, right: 78 },
+  creatorRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 },
+  creator: { color: "#FFFFFF", fontSize: 17, fontWeight: "800" },
+  fanBtn: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.18)", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)" },
+  fanBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  title: { color: "#FFFFFF", fontSize: 15, fontWeight: "700", marginBottom: 2 },
+  description: { color: "rgba(255,255,255,0.85)", fontSize: 13, lineHeight: 18 },
   wavesRow: { marginTop: 10 },
-  wavesGlass: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 999, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.22)", backgroundColor: "rgba(255,255,255,0.08)" },
+  wavesGlass: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", backgroundColor: "rgba(255,255,255,0.08)", maxWidth: 280 },
   wavesText: { color: "#FFFFFF", fontSize: 12, fontWeight: "600", flex: 1 },
-  actions: { position: "absolute", right: 10, alignItems: "center", gap: 10 },
+  actions: { position: "absolute", right: 10, alignItems: "center", gap: 14 },
   avatarWrap: { alignItems: "center" },
-  avatarCircle: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.18)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  avatarCircle: { width: 46, height: 46, borderRadius: 23, backgroundColor: "rgba(255,255,255,0.20)", borderWidth: 1.5, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center", overflow: "hidden" },
   avatarLetter: { color: "#FFFFFF", fontSize: 20, fontWeight: "800" },
-  actionButton: { alignItems: "center", gap: 3 },
-  actionText: { color: "#FFFFFF", fontSize: 11, fontWeight: "700" },
-  musicDisc: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", backgroundColor: "rgba(255,255,255,0.10)" },
-  musicAvatarText: { color: "#FFFFFF", fontSize: 18, fontWeight: "800" },
+  actionButton: { alignItems: "center", gap: 2, paddingVertical: 2 },
+  actionText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
+  musicDisc: { width: 44, height: 44, borderRadius: 22, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)" },
+  musicAvatarText: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
 });
