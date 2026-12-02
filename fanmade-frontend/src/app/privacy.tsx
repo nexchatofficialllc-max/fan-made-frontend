@@ -157,3 +157,26 @@ export default function PrivacyScreen() {
     </SafeAreaView>
   );
 }
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#000000" },
+  content: { padding: 20, paddingBottom: 40 },
+  back: { color: "#FFFFFF", fontSize: 15, marginBottom: 25 },
+  eyebrow: { color: "#AAAAAA", fontSize: 10, fontWeight: "800", letterSpacing: 3 },
+  title: { color: "#FFFFFF", fontSize: 36, fontWeight: "900", marginTop: 5 },
+  subtitle: { color: "#AAAAAA", fontSize: 14, lineHeight: 21, marginTop: 8, marginBottom: 25 },
+  card: { padding: 18, borderRadius: 20, overflow: "hidden", backgroundColor: "rgba(0,0,0,0.35)", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)" },
+  topReflection: { position: "absolute", top: 0, left: 28, right: 28, height: 1, backgroundColor: "rgba(255,255,255,0.70)" },
+  cardTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
+  cardText: { color: "#AAAAAA", fontSize: 12, marginTop: 5, lineHeight: 16 },
+  settingRow: { flexDirection: "row", alignItems: "center" },
+  settingText: { flex: 1, paddingRight: 14 },
+  settingDivider: { height: 1, backgroundColor: "rgba(255,255,255,0.12)", marginVertical: 16 },
+  switch: { width: 48, height: 28, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.15)", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", justifyContent: "center", paddingHorizontal: 3 },
+  switchOn: { backgroundColor: "#FFFFFF" },
+  switchThumb: { width: 22, height: 22, borderRadius: 11, backgroundColor: "#AAAAAA", alignSelf: "flex-start" },
+  switchThumbOn: { backgroundColor: "#000000", alignSelf: "flex-end" },
+  noteCard: { marginTop: 16, padding: 16, borderRadius: 18, borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", backgroundColor: "rgba(255,255,255,0.08)" },
+  noteTitle: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
+  noteText: { color: "#AAAAAA", fontSize: 12, lineHeight: 17, marginTop: 6 },
+  noteHint: { color: "#AAAAAA", fontSize: 11, lineHeight: 15, marginTop: 10, textAlign: "center" },
+});
