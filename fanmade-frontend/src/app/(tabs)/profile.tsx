@@ -56,28 +56,6 @@ function AutoThumb({ item }: { item: VideoItem }) {
   // 3. Video no thumbnail -> show video frame itself, never black
   return <VideoThumbPlayer uri={item.uri} />;
 }
-      // Try many parts of video — never leave it black
-      const tries = [500, 1000, 2000, 3000, 5000];
-      for (const t of tries) {
-        try {
-          const res = await VideoThumbnails.getThumbnailAsync(item.uri, { time: t });
-          if (alive && res.uri) { thumbCache[item.id] = res.uri; setThumb(res.uri); return; }
-        } catch {}
-        if (!alive) return;
-      }
-    }
-    make();
-    return () => { alive = false; };
-  }, [item.id]);
-  if (thumb) return <Image source={{ uri: thumb }} style={styles.videoThumb} />;
-  // No black — bubble grey + play, while it tries again
-  return (
-    <View style={[styles.videoThumb, styles.videoThumbEmpty, { backgroundColor: "#2A2A2A" }]}>
-      <Text style={styles.autoThumbText}>Loopa</Text>
-      <MaterialCommunityIcons name="play" size={26} color="#FFFFFF" />
-    </View>
-  );
-}
 
 function ProfileVideoPlayer({ uri }: { uri: string }) {
   const player = useVideoPlayer(uri, (p) => { p.loop = true; p.play(); });
