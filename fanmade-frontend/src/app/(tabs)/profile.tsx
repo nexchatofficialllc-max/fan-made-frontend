@@ -113,24 +113,7 @@ export default function Profile() {
 
   useEffect(() => { loadRealProfile(); }, []);
 
-  async function loadRealProfile() {
-    setLoading(true);
-    try {
-      const [vRes, rRes, lRes, viewRes, profRes] = await Promise.allSettled([
-        fetch(`${API_URL}/videos?userId=${USER_ID}`),
-        fetch(`${API_URL}/reposts?userId=${USER_ID}`),
-        fetch(`${API_URL}/likes?userId=${USER_ID}`),
-        fetch(`${API_URL}/profile-views?userId=${USER_ID}`),
-        fetch(`${API_URL}/profile?userId=${USER_ID}`),
-      ]);
-      if (vRes.status === "fulfilled" && vRes.value.ok) { const d: any = await vRes.value.json(); const list = Array.isArray(d) ? d : d.videos ?? []; setVideos(list); setCreatorCount(list.length); }
-      if (rRes.status === "fulfilled" && rRes.value.ok) { const d: any = await rRes.value.json(); setReposts(Array.isArray(d) ? d : d.reposts ?? []); }
-      if (lRes.status === "fulfilled" && lRes.value.ok) { const d: any = await lRes.value.json(); const list = Array.isArray(d) ? d : d.likes ?? []; setLiked(list); setLikeCount(list.reduce((s: number, v: any) => s + (v.likes ?? 1), 0)); }
-      if (viewRes.status === "fulfilled" && viewRes.value.ok) { const d: any = await viewRes.value.json(); const list = Array.isArray(d) ? d : d.viewers ?? []; setViewers(list); setFanCount(list.length); }
-      if (profRes.status === "fulfilled" && profRes.value.ok) { const d: any = await profRes.value.json(); if (d.name) setName(d.name); if (d.uid) setUid(d.uid); if (d.bio) setBio(d.bio); if (d.banner) setBanner(d.banner); if (d.avatar) setAvatar(d.avatar); if (typeof d.fans === "number") setFanCount(d.fans); if (typeof d.totalLikes === "number") setLikeCount(d.totalLikes); if (typeof d.likedPublic === "boolean") setLikedPublic(d.likedPublic); if (typeof d.repostFriendsOnly === "boolean") setRepostFriendsOnly(d.repostFriendsOnly); }
-    } catch {}
-    setLoading(false);
-  }
+  
   async function pickBanner() {
     setShowSettings(false);
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -161,7 +144,30 @@ export default function Profile() {
     } catch (e: any) { setAvatar(old); Alert.alert("Upload failed", e?.message || "Unknown"); }
     setUploadingAvatar(false);
   }
-
+  async function loadRealProfile() {
+    setLoading(true);
+    try {
+      const [vRes, rRes, lRes, viewRes, profRes, followingRes, followersRes] = await Promise.allSettled([
+        fetch(`${API_URL}/videos?userId=${USER_ID}`),
+        fetch(`${API_URL}/reposts?userId=${USER_ID}`),
+        fetch(`${API_URL}/likes?userId=${USER_ID}`),
+        fetch(`${API_URL}/profile-views?userId=${USER_ID}`),
+        fetch(`${API_URL}/profile?userId=${USER_ID}`),
+        fetch(`${API_URL}/following?userId=${USER_ID}`),
+        fetch(`${API_URL}/followers?userId=${USER_ID}`),
+      ]);
+      if (vRes.status === "fulfilled" && vRes.value.ok) { const d: any = await vRes.value.json(); const list = Array.isArray(d) ? d : d.videos ?? []; setVideos(list); }
+      if (rRes.status === "fulfilled" && rRes.value.ok) { const d: any = await rRes.value.json(); setReposts(Array.isArray(d) ? d : d.reposts ?? []); }
+      if (lRes.status === "fulfilled" && lRes.value.ok) { const d: any = await lRes.value.json(); const list = Array.isArray(d) ? d : d.likes ?? []; setLiked(list); setLikeCount(list.reduce((s: number, v: any) => s + (v.likes ?? 1), 0)); }
+      if (viewRes.status === "fulfilled" && viewRes.value.ok) { const d: any = await viewRes.value.json(); const list = Array.isArray(d) ? d : d.viewers ?? []; setViewers(list); }
+      // Creator = people YOU follow
+      if (followingRes.status === "fulfilled" && followingRes.value.ok) { const d: any = await followingRes.value.json(); const list = Array.isArray(d) ? d : d.following ?? []; setCreatorCount(list.length); }
+      // Fan = people who follow YOU
+      if (followersRes.status === "fulfilled" && followersRes.value.ok) { const d: any = await followersRes.value.json(); const list = Array.isArray(d) ? d : d.followers ?? []; setFanCount(list.length); }
+      if (profRes.status === "fulfilled" && profRes.value.ok) { const d: any = await profRes.value.json(); if (d.name) setName(d.name); if (d.uid) setUid(d.uid); if (d.bio) setBio(d.bio); if (d.banner) setBanner(d.banner); if (d.avatar) setAvatar(d.avatar); if (typeof d.fans === "number") setFanCount(d.fans); if (typeof d.following === "number") setCreatorCount(d.following); if (typeof d.totalLikes === "number") setLikeCount(d.totalLikes); if (typeof d.likedPublic === "boolean") setLikedPublic(d.likedPublic); if (typeof d.repostFriendsOnly === "boolean") setRepostFriendsOnly(d.repostFriendsOnly); }
+    } catch {}
+    setLoading(false);
+  }
   async function copyShareLink() { await Clipboard.setStringAsync(shareLink); setCopied(true); setTimeout(() => setCopied(false), 2000); }
   async function scanQR() {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
