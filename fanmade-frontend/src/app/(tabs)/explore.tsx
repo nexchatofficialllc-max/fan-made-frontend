@@ -146,13 +146,40 @@ export default function ExploreScreen() {
     setLoading(false);
   }
 
-  // Search + Category filter - still 16:9 + 3 min only
-  const baseFiltered = videos.filter((item) => {
-    const q = search.trim().toLowerCase();
-    const matchesSearch = !q || item.title.toLowerCase().includes(q) || item.creator.toLowerCase().includes(q) || item.category.toLowerCase().includes(q);
-    const matchesCategory = selectedCategory === "All" || item.category === selectedCategory;
-    return matchesSearch && matchesCategory;
-  });
+    // New categories = Top / Top View / Recent Posts / Top Creator / Video / Trending
+  const baseFiltered = (() => {
+    let list = videos.filter((item) => {
+      const q = search.trim().toLowerCase();
+      return !q || item.title.toLowerCase().includes(q) || item.creator.toLowerCase().includes(q) || item.category.toLowerCase().includes(q);
+    });
+    if (selectedCategory === "Top") {
+      list = [...list].sort((a, b) => (b.likes * 2 + b.viewsNum) - (a.likes * 2 + a.viewsNum));
+    } else if (selectedCategory === "Top View") {
+      list = [...list].sort((a, b) => b.viewsNum - a.viewsNum);
+    } else if (selectedCategory === "Recent Posts") {
+      list = [...list].sort((a, b) => b.createdAt - a.createdAt);
+    } else if (selectedCategory === "Top Creator") {
+      const creatorScore = new Map<string, number>();
+      list.forEach((v) => creatorScore.set(v.creator, (creatorScore.get(v.creator) || 0) + v.likes));
+      list = [...list].sort((a, b) => (creatorScore.get(b.creator) || 0) - (creatorScore.get(a.creator) || 0));
+    } else if (selectedCategory === "Video") {
+      list = list.filter((v) => v.type !== "image");
+    } else if (selectedCategory === "Trending") {
+      list = [...list].sort((a, b) => (b.likes + b.comments * 2) - (a.likes + a.comments * 2));
+    } else {
+      list = [...list].sort((a, b) => b.createdAt - a.createdAt);
+    }
+    return list;
+  })();
+
+  // Sections in order - follow the selected filter, not random
+  const trendingTop = selectedCategory === "All" || selectedCategory === "Trending" || selectedCategory === "Top"
+    ? [...baseFiltered].sort((a, b) => (b.likes * 2 + b.viewsNum) - (a.likes * 2 + a.viewsNum)).slice(0, 5)
+    : baseFiltered.slice(0, 5);
+  const creatorRecent = [...baseFiltered].sort((a, b) => b.createdAt - a.createdAt).slice(0, 8);
+  const recommended = [...baseFiltered].sort((a, b) => b.comments - a.comments).slice(0, 5);
+  const trendingIds = new Set(trendingTop.map((v) => v.id));
+  const exploreList = [...baseFiltered].sort((a, b) => b.createdAt - a.createdAt).filter((v) => !trendingIds.has(v.id));
 
   // Sections in order - NOT random
   // 1. Trending Top - most likes + views
