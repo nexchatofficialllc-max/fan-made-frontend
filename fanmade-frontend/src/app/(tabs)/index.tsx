@@ -434,6 +434,9 @@ export default function HomeScreen() {
       if (r.count) setVideos((prev) => prev.map((v) => (v.id === item.id ? { ...v, shares: r.count } : v)));
     } catch {}
   }
+  function handleCommentAdded(videoId: string) {
+    setVideos((prev) => prev.map((v) => (v.id === videoId ? { ...v, comments: v.comments + 1 } : v)));
+  }
 
   async function handleFollow(creator: string) {
     try {
