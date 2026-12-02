@@ -136,7 +136,167 @@ export default function CreatePost() {
     if (music === "Original Sound") { try { postPlayer.muted = false; postPlayer.play(); } catch {} }
   }
 
-  if (showEditor) return null; // Piece 3 = Editor
+    useEffect(() => {
+    (async () => {
+      try {
+        const res = await fetch(`${WORKER}/music`);
+        const data = await res.json();
+        const list = data?.music || data?.tracks || data;
+        if (Array.isArray(list) && list.length > 0) {
+          setLoopaMusic([
+            { id: "original", title: "Original Sound", artist: "Your video sound", url: null },
+            ...list.map((m: any, i: number) => ({ id: String(m.id ?? i), title: String(m.title ?? m.name ?? `Loopa Sound ${i + 1}`), artist: String(m.artist ?? "Loopa"), url: String(m.url ?? m.file ?? `${WORKER}/music/${m.id ?? i}`) })),
+          ]);
+        }
+      } catch {}
+    })();
+  }, []);
+
+  useEffect(() => {
+    try {
+      if (showEditor) {
+        if (music === "Original Sound") { postPlayer.muted = false; try { musicPlayer.pause(); } catch {} }
+        else { postPlayer.muted = true; if (musicUrl) { try { musicPlayer.play(); } catch {} } }
+      } else {
+        postPlayer.muted = true;
+        try { musicPlayer.pause(); } catch {}
+      }
+    } catch {}
+  }, [showEditor, music, musicUrl, postPlayer, musicPlayer]);
+
+  async function onPost() {
+    if (media.length === 0) { Alert.alert(t("selectVideoFirst"), t("pickVideoMsg")); return; }
+    setPosting(true); setToast(t("uploading"));
+    try {
+      try { musicPlayer.pause(); } catch {}
+      const fileUrls: string[] = [];
+      for (const m of media) {
+        const uploaded = isVideoUri(m) ? await uploadVideoToServer(m) : await uploadThumbnailToServer(m);
+        const rawUrl = typeof uploaded === "string" ? uploaded : uploaded?.url || uploaded?.fileUrl || uploaded?.key || "";
+        if (!rawUrl) continue;
+        const fileUrl = rawUrl.startsWith("http") ? rawUrl : `${WORKER}/file?key=${encodeURIComponent(rawUrl)}`;
+        fileUrls.push(fileUrl);
+      }
+      if (fileUrls.length === 0) {
+        setPosting(false); setToast("");
+        Alert.alert("Upload failed", "Worker gave no file URL.");
+        return;
+      }
+      for (const fileUrl of fileUrls) {
+        const post = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          url: fileUrl, videoUrl: fileUrl, thumbnail: fileUrl,
+          type: isVideoUri(fileUrl) || fileUrl.includes("video") ? "video" : "image",
+          desc, hashtags, filter, music, effect, overlayText, tagged,
+          createdAt: new Date().toISOString(),
+        };
+        const saveRes = await fetch(`${WORKER}/posts`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(post) });
+        const saveText = await saveRes.text();
+        if (!saveRes.ok) {
+          setPosting(false); setToast("");
+          Alert.alert("Save failed", saveText.slice(0, 300));
+          return;
+        }
+        try { await fetch(`${WORKER}/videos`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(post) }); } catch {}
+      }
+      setToast(t("uploaded")); setPosting(false);
+      setTimeout(() => { setToast(""); goHome(); }, 1000);
+    } catch (e: any) {
+      setToast(""); setPosting(false);
+      Alert.alert(t("uploadFailed"), e?.message || t("uploadFailedMsg"));
+    }
+  }
+
+  function filterOverlayStyle() {
+    if (filter === "Warm") return { backgroundColor: "rgba(255,150,0,0.18)" };
+    if (filter === "Cool") return { backgroundColor: "rgba(0,150,255,0.18)" };
+    if (filter === "Bright") return { backgroundColor: "rgba(255,255,255,0.12)" };
+    if (filter === "B&W") return { backgroundColor: "rgba(0,0,0,0.30)" };
+    return { backgroundColor: "transparent" };
+  }
+
+  // --- EDITOR ---
+  if (showEditor) {
+    return (
+      <SafeAreaView style={[styles.editorContainer, { paddingTop: insets.top }]} edges={["top"]}>
+        <View style={styles.editorVideoWrap}>
+          {videoUri ? (
+            <VideoView player={postPlayer} style={styles.editorVideo} contentFit="cover" nativeControls={false} />
+          ) : media[0] ? (
+            <Image source={{ uri: media[0] }} style={styles.editorVideo} resizeMode="cover" />
+          ) : (
+            <View style={[styles.editorVideo, styles.editorEmpty]}><Text style={styles.editorEmptyText}>{t("noVideo")}</Text></View>
+          )}
+          <View style={[styles.filterOverlay, filterOverlayStyle()]} pointerEvents="none" />
+          {effect === "Sparkle" && <Text style={styles.sparkle}>✨ ✨ ✨</Text>}
+          {effect === "Vintage" && <View style={styles.vintageOverlay} pointerEvents="none" />}
+          {!!overlayText && <Text style={styles.overlayText}>{overlayText}</Text>}
+          <Text style={styles.musicBadge}>{music === "Original Sound" ? "♪ Original Sound" : `♫ ${music} • Loopa`}</Text>
+          <View style={styles.editorTop}>
+            <TouchableOpacity onPress={() => { setPanel(null); try { musicPlayer.pause(); } catch {}; setShowEditor(false); }} style={styles.doneBtn}>
+              <Text style={styles.doneBtnText}>Done</Text>
+            </TouchableOpacity>
+            <View style={styles.toolsCol}>
+              <TouchableOpacity onPress={() => setPanel(panel === "filters" ? null : "filters")} style={[styles.toolBtn, panel === "filters" && styles.toolBtnActive]}>
+                <MaterialCommunityIcons name="tune" size={20} color={panel === "filters" ? "#000000" : "#FFFFFF"} />
+                <Text style={[styles.toolText, panel === "filters" && styles.toolTextActive]}>Filters</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setPanel(panel === "effect" ? null : "effect")} style={[styles.toolBtn, panel === "effect" && styles.toolBtnActive]}>
+                <MaterialCommunityIcons name="sparkles" size={20} color={panel === "effect" ? "#000000" : "#FFFFFF"} />
+                <Text style={[styles.toolText, panel === "effect" && styles.toolTextActive]}>Effect</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setPanel(panel === "music" ? null : "music")} style={[styles.toolBtn, panel === "music" && styles.toolBtnActive]}>
+                <MaterialCommunityIcons name="music" size={20} color={panel === "music" ? "#000000" : "#FFFFFF"} />
+                <Text style={[styles.toolText, panel === "music" && styles.toolTextActive]}>Music</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setPanel(panel === "text" ? null : "text")} style={[styles.toolBtn, panel === "text" && styles.toolBtnActive]}>
+                <MaterialCommunityIcons name="format-text" size={20} color={panel === "text" ? "#000000" : "#FFFFFF"} />
+                <Text style={[styles.toolText, panel === "text" && styles.toolTextActive]}>Text</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+          {panel === "filters" && (
+            <View style={[styles.glass, styles.panel]}>
+              {FILTERS.map((f) => (
+                <TouchableOpacity key={f} onPress={() => setFilter(f)} style={[styles.optionChip, filter === f && styles.optionChipActive]}>
+                  <Text style={[styles.optionText, filter === f && styles.optionTextActive]}>{f}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+          {panel === "effect" && (
+            <View style={[styles.glass, styles.panel]}>
+              {EFFECTS.map((e) => (
+                <TouchableOpacity key={e} onPress={() => setEffect(e)} style={[styles.optionChip, effect === e && styles.optionChipActive]}>
+                  <Text style={[styles.optionText, effect === e && styles.optionTextActive]}>{e}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+          {panel === "music" && (
+            <ScrollView style={[styles.glass, styles.panel, styles.musicPanel]} showsVerticalScrollIndicator={false}>
+              <Text style={styles.panelTitle}>Loopa Music</Text>
+              {loopaMusic.map((m) => (
+                <TouchableOpacity key={m.id} onPress={() => setMusic(m.title)} style={[styles.musicRow, music === m.title && styles.optionChipActive]}>
+                  <MaterialCommunityIcons name={m.title === "Original Sound" ? "volume-high" : "music"} size={18} color={music === m.title ? "#000000" : "#FFFFFF"} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.musicTitle, music === m.title && styles.optionTextActive]}>{m.title}</Text>
+                    <Text style={[styles.musicArtist, music === m.title && styles.optionTextActive]}>{m.artist}</Text>
+                  </View>
+                  {music === m.title && <Text style={styles.check}>✓</Text>}
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          )}
+          {panel === "text" && (
+            <View style={[styles.glass, styles.panel]}>
+              <TextInput value={overlayText} onChangeText={setOverlayText} placeholder="Add text on video..." placeholderTextColor="#AAAAAA" style={styles.textInput} />
+            </View>
+          )}
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]} edges={["top", "bottom"]}>
