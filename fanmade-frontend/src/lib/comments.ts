@@ -1,4 +1,4 @@
-// lib/comments.ts - Real Comments - Supabase via Worker - Piece 1
+// lib/comments.ts - Real Comments - Supabase via Worker - Piece 1 - Fixed for new Fami
 const WORKER = "https://fan-made-backend.nexchatofficialllc.workers.dev";
 
 export type Comment = {
@@ -9,6 +9,10 @@ export type Comment = {
   author?: { username?: string };
   replies?: Comment[];
 };
+
+export function isFamiMention(text: string): boolean {
+  return text.toLowerCase().includes("@fami");
+}
 
 export async function getComments(contentId: string): Promise<Comment[]> {
   try {
@@ -34,6 +38,7 @@ export async function getComments(contentId: string): Promise<Comment[]> {
     return [];
   }
 }
+
 export async function addComment(contentId: string, userId: string, text: string): Promise<Comment> {
   const clean = text.trim();
   if (!clean) throw new Error("Empty comment");
@@ -53,6 +58,7 @@ export async function addComment(contentId: string, userId: string, text: string
     replies: [],
   };
 }
+
 export async function likeComment(commentId: string, userId: string): Promise<void> {
   await fetch(`${WORKER}/comments/like`, {
     method: "POST",
@@ -81,18 +87,35 @@ export async function replyToComment(commentId: string, userId: string, text: st
   };
 }
 
-export async function askFami(contentId: string, userId: string, text: string): Promise<Comment> {
+// @fami in comments - User CAN chat with Fami in comments for questions
+// Loopa is NOT a chat app. Heylo is the chat app. Fami chat stays in comments.
+export async function askFami(
+  contentId: string,
+  userId: string,
+  text: string,
+  opts?: { videoTitle?: string; videoCaption?: string; history?: string[] }
+): Promise<Comment> {
   const clean = text.trim();
   const res = await fetch(`${WORKER}/fami/comment`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ contentId, videoId: contentId, userId, text: clean }),
+    body: JSON.stringify({
+      contentId,
+      videoId: contentId,
+      userId,
+      text: clean,
+      comment: clean,
+      videoTitle: opts?.videoTitle || "",
+      videoCaption: opts?.videoCaption || "",
+      history: opts?.history || [],
+    }),
   });
   const data = await res.json().catch(() => ({}));
   const c = data?.comment || data?.reply || data || {};
+  const replyText = String(c.text || c.reply || "");
   return {
     id: String(c.id || Date.now().toString()),
-    text: String(c.text || c.reply || `Yep, that's me. Fami here. You asked: ${clean}`),
+    text: replyText || "I'm Fami, the helper inside Loopa made by Loop Studio. I help in edit, recommend hashtags, analyze videos, and answer questions here in comments when you tag @fami.",
     author_id: "fami",
     is_fami: true,
     author: { username: "fami" },
