@@ -48,7 +48,12 @@ const WAVES = [10, 22, 16, 28, 14, 24, 10, 20, 26, 12, 18, 28, 14, 20, 10, 24, 1
 function RealWave({ playing }: { playing: boolean }) {
   const bars = useRef(WAVES.map(() => new Animated.Value(12))).current;
   useEffect(() => {
-    if (!playing) return;
+    if (!playing) {
+      Animated.parallel(
+        bars.map((b) => Animated.timing(b, { toValue: 3, duration: 200, useNativeDriver: false }))
+      ).start();
+      return;
+    }
     let alive = true;
     const tick = () => {
       const anims = bars.map((b) =>
@@ -264,42 +269,33 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
           </View>
         </Pressable>
         <Pressable style={styles.actionButton} onPress={doLikeFire}>
-          <View style={[styles.glassAction, isLiked && styles.glassActionActive]}>
-            <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
-            <Text style={{ fontSize: 26, opacity: isLiked ? 1 : 0.7 }}>🔥</Text>
-          </View>
+          <Text style={{ fontSize: 28 }}>🔥</Text>
           <Text style={styles.actionText}>{formatCount(likeCount)}</Text>
         </Pressable>
         <Pressable style={styles.actionButton} onPress={onComment}>
-          <View style={styles.glassAction}>
-            <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
-            <MaterialCommunityIcons name="message-circle-outline" size={23} color="#FFFFFF" />
-          </View>
+          <Text style={{ fontSize: 26 }}>💬</Text>
           <Text style={styles.actionText}>{formatCount(item.comments)}</Text>
         </Pressable>
         <Pressable style={styles.actionButton} onPress={onShare}>
-          <View style={styles.glassAction}>
-            <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
-            <MaterialCommunityIcons name="send" size={22} color="#FFFFFF" />
-          </View>
+          <MaterialCommunityIcons name="send" size={26} color="#FFFFFF" />
           <Text style={styles.actionText}>{formatCount(item.shares)}</Text>
         </Pressable>
         <Pressable style={styles.actionButton} onPress={onSave}>
-          <View style={[styles.glassAction, isSaved && styles.glassActionActive]}>
-            <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
-            <MaterialCommunityIcons name={isSaved ? "bookmark" : "bookmark-outline"} size={22} color="#FFFFFF" />
-          </View>
+          <MaterialCommunityIcons name={isSaved ? "bookmark" : "bookmark-outline"} size={26} color="#FFFFFF" />
           <Text style={styles.actionText}>{formatCount(item.saves)}</Text>
         </Pressable>
         <Pressable style={styles.actionButton} onPress={() => onOpenProfile && onOpenProfile(item.creator)}>
-          <Animated.View style={[styles.musicDisc, { transform: [{ rotate: spin }] }]}>
+          <View style={styles.musicDisc}>
             <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
+            <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ rotate: spin }] }]}>
+              <View style={{ position: "absolute", top: 3, left: 19, width: 6, height: 6, borderRadius: 3, backgroundColor: "#FFFFFF" }} />
+            </Animated.View>
             {isOriginal ? (
               <Text style={styles.musicAvatarText}>{(item.creator || "L").slice(0, 1).toUpperCase()}</Text>
             ) : (
               <Text style={styles.musicAvatarText}>L</Text>
             )}
-          </Animated.View>
+          </View>
           <Text style={styles.actionText}>{isOriginal ? "Original" : "Loopa"}</Text>
         </Pressable>
       </Animated.View>
@@ -484,8 +480,6 @@ const styles = StyleSheet.create({
   avatarCircle: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.18)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", alignItems: "center", justifyContent: "center", overflow: "hidden" },
   avatarLetter: { color: "#FFFFFF", fontSize: 20, fontWeight: "800" },
   actionButton: { alignItems: "center", gap: 3 },
-  glassAction: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center", overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", backgroundColor: "rgba(255,255,255,0.08)" },
-  glassActionActive: { borderColor: "rgba(255,255,255,0.45)", backgroundColor: "rgba(255,255,255,0.15)" },
   actionText: { color: "#FFFFFF", fontSize: 11, fontWeight: "700" },
   musicDisc: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", backgroundColor: "rgba(255,255,255,0.10)" },
   musicAvatarText: { color: "#FFFFFF", fontSize: 18, fontWeight: "800" },
