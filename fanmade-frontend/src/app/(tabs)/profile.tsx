@@ -1,14 +1,19 @@
-// app/profile-video.tsx — CLEAN START — Piece 1 — Fullscreen swipe like Home
-import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Animated, Dimensions, FlatList, Pressable, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+// app/(tabs)/profile.tsx — CLEAN START — Piece 1 — Profile ONLY, no Profile-Video in here
+import React, { useEffect, useState } from "react";
+import { ActivityIndicator, Animated, Dimensions, FlatList, Image, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { BlurView } from "expo-blur";
+import { LinearGradient } from "expo-linear-gradient";
 import { useVideoPlayer, VideoView } from "expo-video";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { supabase } from "../../lib/supabase";
+import VerifiedBadge from "../../components/VerifiedBadge";
+import { useRealVerified } from "../../lib/use-real-verified";
 
 const API_URL = "https://fan-made-backend.nexchatofficialllc.workers.dev";
-const { height: SCREEN_H, width: SCREEN_W } = Dimensions.get("window");
+const { width: SCREEN_W } = Dimensions.get("window");
 
 function BouncingDots() {
   const d1 = React.useRef(new Animated.Value(0)).current;
@@ -32,153 +37,55 @@ function BouncingDots() {
   );
 }
 
-export default function ProfileVideoScreen() {
+// Small video thumb — expo-video, not expo-av
+function VideoThumb({ uri, style }: { uri: string; style: any }) {
+  const player = useVideoPlayer(uri, (p) => { p.loop = true; p.muted = true; p.pause(); });
+  return <VideoView player={player} style={style} contentFit="cover" nativeControls={false} />;
+}
+
+export default function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
-  const startIndex = Number(params.index || 0);
-  const ownerUid = String(params.userId || "");
+  const viewUid = String(params.creator || params.userId || "");
+  const [myUid, setMyUid] = useState("");
+  const [profile, setProfile] = useState<any>(null);
   const [videos, setVideos] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [myUid, setMyUid] = useState("");
-  const [currentIndex, setCurrentIndex] = useState(startIndex);
-  const [paused, setPaused] = useState(false);
-  const [muted, setMuted] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const flatRef = useRef<FlatList>(null);
-  const videoRefs = useRef<any>({});
+  const [refreshing, setRefreshing] = useState(false);
+  const [tab, setTab] = useState<"videos" | "reposts" | "liked">("videos");
+  const { profile: realVerified, badge, days } = useRealVerified();
 
-  useEffect(() => { loadVideos(); }, []);
+  useEffect(() => { loadProfile(); }, [viewUid]);
 
-  async function loadVideos() {
+  async function loadProfile() {
     setLoading(true);
     try {
-      const savedUid = (await AsyncStorage.getItem("loopa_uid")) || ownerUid;
+      const savedUid = (await AsyncStorage.getItem("loopa_uid")) || "";
       setMyUid(savedUid);
-      const res = await fetch(`${API_URL}/videos?userId=${ownerUid || savedUid}`);
+      const uid = viewUid || savedUid;
+      if (uid) {
+        const { data } = await supabase.from("profiles").select("*").eq("permanent_uid", uid).single();
+        if (data) setProfile(data);
+      }
+      const res = await fetch(`${API_URL}/videos?userId=${uid}`);
       const d: any = await res.json().catch(() => ({}));
       const list = Array.isArray(d) ? d : d.videos ?? d.posts ?? [];
       setVideos(list);
     } catch {}
     setLoading(false);
+    setRefreshing(false);
   }
-  const isOwner = myUid !== "" && ownerUid !== "" ? myUid === ownerUid : true;
+  const isOwner = !viewUid || myUid === "" || viewUid === myUid;
+  const displayName = profile?.display_name || profile?.username || "Loopa User";
+  const bio = profile?.bio || "Welcome to Loopa. Join the loop.";
+  const bannerUri = profile?.banner_url || profile?.banner || "";
+  const avatarUri = profile?.avatar_url || profile?.avatar || "";
+  const fansCount = profile?.fans_count ?? videos.length * 0;
+  const creatorsCount = profile?.creators_count ?? 0;
 
-  async function deleteCurrentVideo() {
-    const video = videos[currentIndex];
-    if (!video) return;
-    if (!isOwner) { Alert.alert("Only you can delete", "This is your video, only you see Delete."); return; }
-    Alert.alert("Delete video?", "This deletes it from your Profile forever. This cannot be undone.", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete", style: "destructive",
-        onPress: async () => {
-          setDeleting(true);
-          const videoId = String(video.id);
-          let ok = false;
-          try { const r1 = await fetch(`${API_URL}/videos/${videoId}?userId=${myUid}`, { method: "DELETE" }); if (r1.ok) ok = true; } catch {}
-          if (!ok) {
-            try { const r2 = await fetch(`${API_URL}/videos/delete`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ videoId, id: videoId, userId: myUid }) }); if (r2.ok) ok = true; } catch {}
-          }
-          if (!ok) {
-            try { const r3 = await fetch(`${API_URL}/videos`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ videoId, id: videoId, userId: myUid }) }); if (r3.ok) ok = true; } catch {}
-          }
-          setDeleting(false);
-          if (!ok) { Alert.alert("Delete failed", "Try again - check internet / Worker."); return; }
-          const next = videos.filter((v: any) => String(v.id) !== videoId);
-          setVideos(next);
-          if (next.length === 0) { router.back(); return; }
-          const newIndex = Math.min(currentIndex, next.length - 1);
-          setCurrentIndex(newIndex);
-          setTimeout(() => { flatRef.current?.scrollToIndex({ index: newIndex, animated: false }); }, 100);
-        },
-      },
-    ]);
-  }
-
-  function editCurrentVideo() {
-    const video = videos[currentIndex];
-    if (!video) return;
-    if (!isOwner) return;
-    router.push({
-      pathname: "/(tabs)/create",
-      params: {
-        editVideoId: String(video.id),
-        editVideoUrl: String(video.videoUrl || video.url || ""),
-        editDescription: String(video.description || video.caption || ""),
-        editHashtags: String((video.hashtags || []).join ? video.hashtags.join(" ") : video.hashtags || ""),
-        editThumbnail: String(video.thumbnail || ""),
-      },
-    });
-  }
-
-  const onViewableChanged = useRef(({ viewableItems }: any) => {
-    if (viewableItems.length > 0) setCurrentIndex(viewableItems[0].index ?? 0);
-  }).current;
-  function renderItem({ item, index }: any) {
-    const videoUrl = item.videoUrl || item.url || "";
-    const isCurrent = index === currentIndex;
-    return (
-      <View style={styles.page}>
-        <Video
-          ref={(r: any) => { if (r) videoRefs.current[index] = r; }}
-          source={{ uri: videoUrl }}
-          style={styles.video}
-          resizeMode={ResizeMode.COVER}
-          shouldPlay={isCurrent && !paused}
-          isLooping
-          isMuted={muted}
-          useNativeControls={false}
-        />
-        <Pressable style={styles.tapLayer} onPress={() => setPaused((p) => !p)}>
-          <Pressable style={styles.tapLeft} onPress={(e: any) => { e.stopPropagation(); videoRefs.current[index]?.setPositionAsync(0); }} />
-          <View style={styles.centerTap}>
-            {paused && <Text style={styles.playIcon}>▶</Text>}
-          </View>
-          <Pressable style={styles.tapRight} onPress={(e: any) => { e.stopPropagation(); }} />
-        </Pressable>
-
-        {/* TOP BAR - No Loopa / No Creator up */}
-        <View style={[styles.topRow, { paddingTop: insets.top + 10 }]}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.topBtn}>
-            <MaterialCommunityIcons name="chevron-left" size={24} color="#FFFFFF" />
-          </TouchableOpacity>
-          <View style={styles.topRight}>
-            {isOwner && (
-              <>
-                <TouchableOpacity onPress={editCurrentVideo} style={styles.topBtn}>
-                  <MaterialCommunityIcons name="pencil" size={18} color="#FFFFFF" />
-                </TouchableOpacity>
-                <TouchableOpacity onPress={deleteCurrentVideo} style={[styles.topBtn, styles.deleteBtn]} disabled={deleting}>
-                  {deleting ? <ActivityIndicator color="#FFFFFF" size="small" /> : <MaterialCommunityIcons name="trash-can" size={19} color="#FFFFFF" />}
-                </TouchableOpacity>
-              </>
-            )}
-          </View>
-        </View>
-
-        {/* BOTTOM - Description + Edit + Delete */}
-        <View style={styles.bottomWrap}>
-          <Text style={styles.desc} numberOfLines={3}>{item.description || item.caption || ""}</Text>
-          <Text style={styles.hash}>{Array.isArray(item.hashtags) ? item.hashtags.join(" ") : item.hashtags || ""}</Text>
-          {isOwner && (
-            <View style={styles.ownerRow}>
-              <TouchableOpacity onPress={editCurrentVideo} style={styles.editPill}>
-                <MaterialCommunityIcons name="pencil" size={14} color="#000000" />
-                <Text style={styles.editPillText}>Tap to Edit Video</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={deleteCurrentVideo} style={styles.deletePill} disabled={deleting}>
-                <Text style={styles.deletePillText}>{deleting ? "Deleting..." : "Delete"}</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-          <TouchableOpacity onPress={() => setMuted((m) => !m)} style={styles.soundBar}>
-            <MaterialCommunityIcons name={muted ? "volume-off" : "volume-high"} size={16} color="#FFFFFF" />
-            <Text style={styles.soundText}>{muted ? "Muted" : "Sound On"} • Tap video to pause</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-    );
+  function openVideo(index: number) {
+    router.push({ pathname: "/profile-video", params: { index: String(index), userId: viewUid || myUid } });
   }
 
   if (loading) {
@@ -189,65 +96,154 @@ export default function ProfileVideoScreen() {
     );
   }
 
-  if (videos.length === 0) {
-    return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.center}>
-          <Text style={styles.emptyTitle}>No videos</Text>
-          <Text style={styles.emptySub}>Post from Create - it shows in Profile.</Text>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}><Text style={styles.backBtnText}>Back to Profile</Text></TouchableOpacity>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
   return (
-    <View style={styles.container}>
-      <FlatList
-        ref={flatRef}
-        data={videos}
-        keyExtractor={(v: any, i: number) => String(v.id || i)}
-        renderItem={renderItem}
-        pagingEnabled
-        vertical
-        showsVerticalScrollIndicator={false}
-        initialScrollIndex={startIndex}
-        getItemLayout={(_, i) => ({ length: SCREEN_H, offset: SCREEN_H * i, index: i })}
-        onViewableItemsChanged={onViewableChanged}
-        viewabilityConfig={{ itemVisiblePercentThreshold: 70 }}
-        onScrollToIndexFailed={(info: any) => { setTimeout(() => { flatRef.current?.scrollToIndex({ index: info.index, animated: false }); }, 200); }}
-      />
-    </View>
+    <SafeAreaView style={styles.container} edges={["top"]}>
+      <ScrollView showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadProfile(); }} tintColor="#FFFFFF" />}>
+        {/* BANNER — 16:9 */}
+        <View style={styles.bannerWrap}>
+          {bannerUri ? (
+            <Image source={{ uri: bannerUri }} style={styles.banner} resizeMode="cover" />
+          ) : (
+            <LinearGradient colors={["rgba(255,255,255,0.18)", "rgba(255,255,255,0.04)", "rgba(0,0,0,0.60)"]} style={styles.banner} />
+          )}
+          <View style={styles.bannerGlass}>
+            <BlurView intensity={40} tint="dark" style={StyleSheet.absoluteFill} />
+          </View>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+            <MaterialCommunityIcons name="chevron-left" size={24} color="#FFFFFF" />
+          </TouchableOpacity>
+          {isOwner && (
+            <TouchableOpacity onPress={() => router.push("/settings")} style={styles.settingsBtn}>
+              <MaterialCommunityIcons name="cog" size={20} color="#FFFFFF" />
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {/* AVATAR + NAME + VERIFIED BADGE SMOOTH */}
+        <View style={styles.profileHead}>
+          <View style={styles.avatarWrap}>
+            {avatarUri ? (
+              <Image source={{ uri: avatarUri }} style={styles.avatar} resizeMode="cover" />
+            ) : (
+              <View style={[styles.avatar, styles.avatarFallback]}>
+                <Text style={styles.avatarLetter}>{displayName.slice(0, 1).toUpperCase()}</Text>
+              </View>
+            )}
+          </View>
+          <View style={styles.nameRow}>
+            <Text style={styles.name} numberOfLines={1}>{displayName}</Text>
+            <VerifiedBadge
+              profile={{
+                created_at: profile?.created_at || realVerified?.created_at,
+                is_loopa_team: profile?.is_loopa_team,
+                is_fami: profile?.is_fami,
+                is_gold_earned: profile?.is_gold_earned,
+                fans_count: profile?.fans_count,
+                videos_count: videos.length,
+                total_views: profile?.total_views,
+                strikes: profile?.strikes,
+              }}
+              size={20}
+              showLabel={false}
+            />
+          </View>
+          <Text style={styles.uidText}>@{profile?.username || "loopa_user"} • {days} days in Loopa</Text>
+          <Text style={styles.bio}>{bio}</Text>
+
+          {/* STATS — Creator / Fan totals, not selectable */}
+          <View style={styles.statsRow}>
+            <View style={styles.stat}><Text style={styles.statNum}>{videos.length}</Text><Text style={styles.statLabel}>Videos</Text></View>
+            <View style={styles.statDivider} />
+            <View style={styles.stat}><Text style={styles.statNum}>{fansCount}</Text><Text style={styles.statLabel}>Fans</Text></View>
+            <View style={styles.statDivider} />
+            <View style={styles.stat}><Text style={styles.statNum}>{creatorsCount}</Text><Text style={styles.statLabel}>Creators</Text></View>
+          </View>
+
+          {isOwner && (
+            <View style={styles.ownerBtns}>
+              <TouchableOpacity onPress={() => router.push("/settings")} style={styles.editBtn}><Text style={styles.editBtnText}>Edit Profile</Text></TouchableOpacity>
+              <TouchableOpacity onPress={() => router.push("/(tabs)/create")} style={styles.postBtn}><Text style={styles.postBtnText}>+ Post</Text></TouchableOpacity>
+            </View>
+          )}
+        </View>
+
+        {/* TABS — Videos / Reposts / Liked */}
+        <View style={styles.tabsRow}>
+          {(["videos", "reposts", "liked"] as const).map((t) => (
+            <TouchableOpacity key={t} onPress={() => setTab(t)} style={[styles.tab, tab === t && styles.tabActive]}>
+              <Text style={[styles.tabText, tab === t && styles.tabTextActive]}>{t === "videos" ? "Videos" : t === "reposts" ? "Reposts" : "Liked"}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
+        {/* VIDEO GRID — Tap goes to Profile-Video fullscreen */}
+        <View style={styles.grid}>
+          {videos.length === 0 ? (
+            <View style={styles.emptyGrid}>
+              <Text style={styles.emptyTitle}>No videos yet</Text>
+              <Text style={styles.emptySub}>{isOwner ? "Post from Create - it shows here." : "This user has no videos yet."}</Text>
+              {isOwner && (
+                <TouchableOpacity onPress={() => router.push("/(tabs)/create")} style={styles.emptyBtn}><Text style={styles.emptyBtnText}>+ Create Video</Text></TouchableOpacity>
+              )}
+            </View>
+          ) : videos.map((v: any, i: number) => {
+            const uri = String(v.videoUrl || v.url || "");
+            return (
+              <TouchableOpacity key={String(v.id || i)} onPress={() => openVideo(i)} style={styles.gridItem} activeOpacity={0.85}>
+                <VideoThumb uri={uri} style={styles.gridThumb} />
+                <View style={styles.gridOverlay}>
+                  <MaterialCommunityIcons name="play" size={16} color="#FFFFFF" />
+                  <Text style={styles.gridDesc} numberOfLines={1}>{String(v.description || v.caption || "")}</Text>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000000" },
+  center: { flex: 1, alignItems: "center", justifyContent: "center" },
   dotsRow: { flexDirection: "row", gap: 10, alignItems: "center", justifyContent: "center" },
   dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: "#FFFFFF" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 20, gap: 10 },
-  emptyTitle: { color: "#FFFFFF", fontSize: 18, fontWeight: "800" },
-  emptySub: { color: "rgba(255,255,255,0.65)", fontSize: 13, textAlign: "center" },
-  backBtn: { backgroundColor: "#FFFFFF", paddingHorizontal: 20, paddingVertical: 11, borderRadius: 999, marginTop: 10 },
-  backBtnText: { color: "#000000", fontWeight: "800" },
-  page: { width: SCREEN_W, height: SCREEN_H, backgroundColor: "#000000" },
-  video: { width: "100%", height: "100%" },
-  tapLayer: { ...StyleSheet.absoluteFill, flexDirection: "row" },
-  tapLeft: { width: "30%", height: "100%" },
-  tapRight: { width: "30%", height: "100%" },
-  centerTap: { flex: 1, alignItems: "center", justifyContent: "center" },
-  playIcon: { color: "#FFFFFF", fontSize: 56, opacity: 0.9 },
-  topRow: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 14 },
-  topBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(0,0,0,0.45)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", alignItems: "center", justifyContent: "center" },
-  topRight: { flexDirection: "row", gap: 8 },
-  deleteBtn: { backgroundColor: "rgba(255,0,0,0.55)", borderColor: "rgba(255,255,255,0.50)" },
-  bottomWrap: { position: "absolute", left: 14, right: 14, bottom: 34, gap: 6 },
-  desc: { color: "#FFFFFF", fontSize: 14, lineHeight: 19, fontWeight: "600" },
-  hash: { color: "rgba(255,255,255,0.75)", fontSize: 12 },
-  ownerRow: { flexDirection: "row", gap: 8, marginTop: 8 },
-  editPill: { flexDirection: "row", gap: 6, backgroundColor: "#FFFFFF", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, alignItems: "center" },
-  editPillText: { color: "#000000", fontSize: 13, fontWeight: "800" },
-  deletePill: { backgroundColor: "rgba(255,0,0,0.65)", borderWidth: 1, borderColor: "rgba(255,255,255,0.40)", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, alignItems: "center" },
-  deletePillText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
-  soundBar: { flexDirection: "row", gap: 6, alignItems: "center", backgroundColor: "rgba(0,0,0,0.45)", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, alignSelf: "flex-start", marginTop: 6 },
-  soundText: { color: "#FFFFFF", fontSize: 11 },
+  bannerWrap: { width: "100%", aspectRatio: 16 / 9, backgroundColor: "#111111", overflow: "hidden" },
+  banner: { width: "100%", height: "100%" },
+  bannerGlass: { position: "absolute", left: 0, right: 0, bottom: 0, height: 60, opacity: 0.5 },
+  backBtn: { position: "absolute", top: 12, left: 12, width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(0,0,0,0.45)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", alignItems: "center", justifyContent: "center" },
+  settingsBtn: { position: "absolute", top: 12, right: 12, width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(0,0,0,0.45)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", alignItems: "center", justifyContent: "center" },
+  profileHead: { paddingHorizontal: 18, paddingTop: 0, marginTop: -28, alignItems: "flex-start" },
+  avatarWrap: { width: 92, height: 92, borderRadius: 46, borderWidth: 3, borderColor: "#000000", overflow: "hidden", backgroundColor: "#222222" },
+  avatar: { width: "100%", height: "100%" },
+  avatarFallback: { alignItems: "center", justifyContent: "center" },
+  avatarLetter: { color: "#FFFFFF", fontSize: 32, fontWeight: "900" },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12 },
+  name: { color: "#FFFFFF", fontSize: 24, fontWeight: "900", maxWidth: SCREEN_W - 80 },
+  uidText: { color: "#AAAAAA", fontSize: 12, marginTop: 4 },
+  bio: { color: "#CCCCCC", fontSize: 13, lineHeight: 19, marginTop: 8 },
+  statsRow: { flexDirection: "row", alignItems: "center", marginTop: 14, gap: 14 },
+  stat: { alignItems: "center" },
+  statNum: { color: "#FFFFFF", fontSize: 16, fontWeight: "900" },
+  statLabel: { color: "#AAAAAA", fontSize: 11, marginTop: 2 },
+  statDivider: { width: 1, height: 28, backgroundColor: "rgba(255,255,255,0.15)" },
+  ownerBtns: { flexDirection: "row", gap: 10, marginTop: 14 },
+  editBtn: { backgroundColor: "rgba(255,255,255,0.12)", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", paddingHorizontal: 18, paddingVertical: 10, borderRadius: 999 },
+  editBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
+  postBtn: { backgroundColor: "#FFFFFF", paddingHorizontal: 18, paddingVertical: 10, borderRadius: 999 },
+  postBtnText: { color: "#000000", fontSize: 13, fontWeight: "900" },
+  tabsRow: { flexDirection: "row", gap: 8, paddingHorizontal: 18, marginTop: 18 },
+  tab: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,255,255,0.20)" },
+  tabActive: { backgroundColor: "#FFFFFF", borderColor: "#FFFFFF" },
+  tabText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
+  tabTextActive: { color: "#000000" },
+  grid: { flexDirection: "row", flexWrap: "wrap", padding: 12, gap: 8, paddingBottom: 40 },
+  gridItem: { width: (SCREEN_W - 12 * 2 - 8 * 2) / 3, aspectRatio: 9 / 16, borderRadius: 14, overflow: "hidden", backgroundColor: "#111111" },
+  gridThumb: { width: "100%", height: "100%" },
+  gridOverlay: { position: "absolute", left: 6, right: 6, bottom: 6, flexDirection: "row", gap: 4, alignItems: "center" },
+  gridDesc: { color: "#FFFFFF", fontSize: 10, flex: 1 },
+  emptyGrid: { width: "100%", alignItems: "center", paddingVertical: 30, gap: 8 },
+  emptyTitle: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
+  emptySub: { color: "#AAAAAA", fontSize: 12, textAlign: "center" },
+  emptyBtn: { backgroundColor: "#FFFFFF", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, marginTop: 8 },
+  emptyBtnText: { color: "#000000", fontSize: 13, fontWeight: "900" },
 });
