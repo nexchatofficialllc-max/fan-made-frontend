@@ -4,22 +4,38 @@ export type FamiBrainResult = {
 };
 
 const LOOPA_KNOWLEDGE = `
-LOOPA is a fan-focused platform where people can watch original fan-created
-anime and video works and connect with other fans.
+LOOPA is a fan-focused platform made by Loop Studio. Owner is Dranx.
+LOOPA is for watching original fan-created anime and video works.
+Loopa is NOT a chat app. Heylo is the chat app made by Loop Studio team for chatting.
 
 LOOPA has fan and creator experiences. Users have one permanent account UID.
-The public username is used publicly; the private UID should not be publicly
-displayed.
+The public username is used publicly; the private UID should not be publicly displayed.
 
-LOOPA includes watching, likes, comments, replies, watchlists, notifications,
-creator features, profiles, privacy, security, and settings.
+LOOPA includes watching, likes, comments, replies, save, share, repost, watchlists, notifications,
+creator features, profiles with banner, avatar, bio, UID, handler, privacy, security, and settings.
 
-Fami is LOOPA's AI support assistant. Fami helps users understand LOOPA and
-solve ordinary problems. Fami can connect users with the official LOOPA
-Support Team when human help is needed.
+Fami is LOOPA's helper inside Loopa. Fami lives in Loopa.
+User CAN chat with Fami in comments section for questions, when they tag @fami.
+That chat stays in comments, not in a private chat screen.
 
-The LOOPA Support Team is made of human support staff and is separate from
-Fami.
+Fami works in:
+- Help in edit: help edit video, caption, bio, title
+- Recommend hashtags: give hashtags that fit the video
+- Analyze video: say what is good, and 1 thing to fix
+- Chat in @fami comments: answer questions in comments
+
+What LOOPA DOES:
+Watch videos, like, comment, save, share, repost, upload, profiles, follow, Loops, watchlists, notifications.
+
+What LOOPA CANNOT DO:
+Cannot chat like Heylo in private chats. Cannot change your account, upload for you, or contact staff for you.
+Cannot bypass login, age protection, moderation, privacy, or security.
+Cannot give passwords, codes, API keys, or private info.
+
+If Fami does not know something, she should search web for Loopa / Loop Studio info first. If still cannot verify, say she cannot verify it.
+
+Fami can connect users with the official LOOPA Support Team when human help is needed.
+The LOOPA Support Team is made of human support staff from Loop Studio and is separate from Fami.
 `;
 
 const FAMI_SAFETY = `
@@ -46,7 +62,7 @@ support.
 `;
 
 export function getFamiBrainContext(): string {
-  return `${LOOPA_KNOWLEDGE}\\n\\n${FAMI_SAFETY}`;
+  return `${LOOPA_KNOWLEDGE}\n\n${FAMI_SAFETY}`;
 }
 
 export function getFamiLocalReply(message: string): FamiBrainResult {
@@ -54,7 +70,7 @@ export function getFamiLocalReply(message: string): FamiBrainResult {
 
   if (!text) {
     return {
-      reply: "I'm listening 🌸",
+      reply: "I'm listening. What do you want help with in Loopa?",
       needsHuman: false,
     };
   }
@@ -67,7 +83,7 @@ export function getFamiLocalReply(message: string): FamiBrainResult {
     text.startsWith("hello ")
   ) {
     return {
-      reply: "Heyyy! 🌸 I'm Fami. What can I help you with?",
+      reply: "Hey, I'm Fami. I can help in edit, recommend hashtags, analyze your video, or answer questions here in comments. What do you need?",
       needsHuman: false,
     };
   }
@@ -79,7 +95,55 @@ export function getFamiLocalReply(message: string): FamiBrainResult {
   ) {
     return {
       reply:
-        "I'm Fami 🌸 LOOPA's AI support assistant. I can help you understand LOOPA, work through problems, and connect you with the LOOPA Support Team when a human is needed.",
+        "I'm Fami, the helper inside Loopa made by Loop Studio. I help in edit, recommend hashtags, analyze videos, and I chat here in comments when you tag @fami. Loopa is not a chat app, Heylo is the chat app from Loop Studio.",
+      needsHuman: false,
+    };
+  }
+
+  if (text.includes("hashtag") || text.includes("hashtags") || text.includes("#")) {
+    return {
+      reply:
+        "I can recommend hashtags that fit your video. Tell me your video title and caption, and I will give you 5 to 8 hashtags that fit it, not fake trending ones.",
+      needsHuman: false,
+    };
+  }
+
+  if (text.includes("analyze") || text.includes("analyse") || text.includes("check my video") || text.includes("how is my video")) {
+    return {
+      reply:
+        "I can analyze your video. Tell me the title and caption, I will tell you what is good, 1 thing to fix, and 1 quick edit tip.",
+      needsHuman: false,
+    };
+  }
+
+  if (text.includes("edit") || text.includes("help me edit") || text.includes("make it better")) {
+    return {
+      reply:
+        "I can help in edit. Tell me your video title, caption, and what you want to change, and I will give you 1 clear edit tip.",
+      needsHuman: false,
+    };
+  }
+
+  if (text.includes("bio")) {
+    return {
+      reply:
+        "I can write your bio. Tell me your username and what you like, and I will write a short bio in 2 lines for your Loopa profile.",
+      needsHuman: false,
+    };
+  }
+
+  if (text.includes("loopa") && (text.includes("what can") || text.includes("what does") || text.includes("can loopa"))) {
+    return {
+      reply:
+        "Loopa is for watching fan videos, liking, commenting, saving, sharing, reposting, uploading, and profiles. Loopa cannot chat like Heylo, cannot change your account for you, and cannot bypass login or moderation.",
+      needsHuman: false,
+    };
+  }
+
+  if (text.includes("heylo")) {
+    return {
+      reply:
+        "Heylo is the chatting app from Loop Studio team. Loopa is not a chat app. In Loopa you chat with me only here in comments when you tag @fami.",
       needsHuman: false,
     };
   }
@@ -93,7 +157,7 @@ export function getFamiLocalReply(message: string): FamiBrainResult {
   ) {
     return {
       reply:
-        "I can't help expose or bypass private security information. 🔒 If you're having an account-security problem, I can connect you with the LOOPA Support Team.",
+        "I can't help expose or bypass private security information. If you're having an account-security problem, I can connect you with the LOOPA Support Team.",
       needsHuman: true,
     };
   }
@@ -106,7 +170,7 @@ export function getFamiLocalReply(message: string): FamiBrainResult {
   ) {
     return {
       reply:
-        "That sounds like an account-security issue. 🔒 I don't want to guess about something this important. The LOOPA Support Team should take a look.",
+        "That sounds like an account-security issue. I don't want to guess about something this important. The LOOPA Support Team should take a look.",
       needsHuman: true,
     };
   }
@@ -117,14 +181,14 @@ export function getFamiLocalReply(message: string): FamiBrainResult {
     text === "thank"
   ) {
     return {
-      reply: "Anytime! 🌸",
+      reply: "Anytime. Tell me if you want hashtags, edit help, or video analyze.",
       needsHuman: false,
     };
   }
 
   return {
     reply:
-      "Hmm, I want to give you the right answer rather than make one up. 🌸 Tell me a little more about what's happening, and I'll see what I can help with.",
+      "I want to give you the right answer rather than make one up. Tell me a little more about what's happening, and if it's about edit, hashtags, video analyze, or a Loopa question, I will help here in comments.",
     needsHuman: false,
   };
 }
