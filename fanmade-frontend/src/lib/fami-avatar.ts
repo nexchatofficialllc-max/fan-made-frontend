@@ -6,8 +6,9 @@ const FAMI_AVATAR_KEY = "loopa_fami_avatar";
 const FAMI_AVATAR_LOCKED_KEY = "loopa_fami_avatar_locked";
 const WORKER = "https://fan-made-backend.nexchatofficialllc.workers.dev";
 
-// Default while not uploaded yet - put your generated avatar in assets/fami-avatar.png
-export const DEFAULT_FAMI_AVATAR = require("../assets/fami-avatar.png");
+// FIXED - No local file, no require("../assets/fami-avatar.png")
+// If no avatar uploaded yet, use null -> UI shows "F" letter avatar
+export const DEFAULT_FAMI_AVATAR: string | null = null;
 
 export async function getFamiAvatar(): Promise<string | null> {
   return AsyncStorage.getItem(FAMI_AVATAR_KEY);
