@@ -5,8 +5,17 @@ export async function addShare(videoId: string, currentUserId: string) {
   const res = await fetch(`${WORKER}/shares`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ video_id: videoId, user_id: currentUserId }),
+    body: JSON.stringify({
+      videoId,
+      video_id: videoId,
+      contentId: videoId,
+      userId: currentUserId,
+      user_id: currentUserId,
+      sharer_id: currentUserId,
+      sharerId: currentUserId,
+      method: "share",
+    }),
   });
   const data = await res.json().catch(() => ({}));
-  return { shared: true, count: Number(data.count || 0) };
+  return { shared: true, count: Number(data.count || data.shares || 0) };
 }
