@@ -5,7 +5,7 @@ export async function toggleSave(videoId: string, currentUserId: string) {
   const res = await fetch(`${WORKER}/saved/toggle`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ video_id: videoId, user_id: currentUserId }),
+    body: JSON.stringify({ videoId, video_id: videoId, contentId: videoId, userId: currentUserId, user_id: currentUserId }),
   });
   const data = await res.json().catch(() => ({}));
   return { saved: !!data.saved, count: Number(data.count || 0) };
@@ -13,10 +13,10 @@ export async function toggleSave(videoId: string, currentUserId: string) {
 
 export async function getSavedVideoIds(currentUserId: string): Promise<string[]> {
   try {
-    const res = await fetch(`${WORKER}/saved?user_id=${currentUserId}`);
+    const res = await fetch(`${WORKER}/saved?user_id=${currentUserId}&userId=${currentUserId}`);
     const data = await res.json().catch(() => []);
     const list = Array.isArray(data) ? data : data?.saved || data?.saves || [];
-    return list.map((x: any) => String(typeof x === "string" ? x : x.video_id || x.content_id || x.id || "")).filter(Boolean);
+    return list.map((x: any) => String(typeof x === "string" ? x : x.video_id || x.videoId || x.content_id || x.contentId || x.id || "")).filter(Boolean);
   } catch {
     return [];
   }
