@@ -419,12 +419,17 @@ export default function HomeScreen() {
     }
   }
 
-  async function handleSave(id: string) {
+    async function handleSave(id: string) {
     try {
       const r = await toggleSave(id, currentUserId);
       setSavedIds((p) => (r.saved ? [...p, id] : p.filter((x) => x !== id)));
+      setVideos((prev) => prev.map((v) => (v.id === id ? { ...v, saves: Math.max(0, (r as any).count ?? (r.saved ? v.saves + 1 : v.saves - 1)) } : v)));
     } catch {
-      setSavedIds((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+      setSavedIds((p) => {
+        const wasSaved = p.includes(id);
+        setVideos((prev) => prev.map((v) => (v.id === id ? { ...v, saves: Math.max(0, wasSaved ? v.saves - 1 : v.saves + 1) } : v)));
+        return wasSaved ? p.filter((x) => x !== id) : [...p, id];
+      });
     }
   }
   async function handleShare(item: VideoItem) {
