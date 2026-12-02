@@ -1,3 +1,4 @@
+// app/(tabs)/index.tsx - Loopa Home - Piece 1
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter, useFocusEffect } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -42,8 +43,30 @@ function isImageUri(uri: string) {
   const u = uri.toLowerCase();
   return u.endsWith(".jpg") || u.endsWith(".jpeg") || u.endsWith(".png") || u.endsWith(".webp") || u.endsWith(".heic") || u.endsWith(".gif") || u.includes(".jpg") || u.includes(".jpeg") || u.includes(".png") || u.includes(".webp") || u.includes("image-") || u.includes("image");
 }
-
 const WAVES = [10, 22, 16, 28, 14, 24, 10, 20, 26, 12, 18, 28, 14, 20, 10, 24, 16, 22, 12, 18];
+
+function RealWave({ playing }: { playing: boolean }) {
+  const bars = useRef(WAVES.map(() => new Animated.Value(12))).current;
+  useEffect(() => {
+    if (!playing) return;
+    let alive = true;
+    const tick = () => {
+      const anims = bars.map((b) =>
+        Animated.timing(b, { toValue: 8 + Math.random() * 22, duration: 220, useNativeDriver: false })
+      );
+      Animated.parallel(anims).start(() => { if (alive) tick(); });
+    };
+    tick();
+    return () => { alive = false; };
+  }, [playing, bars]);
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
+      {bars.map((b, i) => (
+        <Animated.View key={i} style={{ width: 3, borderRadius: 2, backgroundColor: "#FFFFFF", height: b }} />
+      ))}
+    </View>
+  );
+}
 
 function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLike, onComment, onShare, onSave, onOpenProfile, bottomOffset }: any) {
   const { t } = useLanguage();
@@ -81,7 +104,6 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
     try { player.muted = muted; } catch {}
   }, [muted, player]);
 
-  // Side moves, not statue — slow float up / down
   useEffect(() => {
     Animated.loop(Animated.sequence([
       Animated.timing(floatAnim, { toValue: -6, duration: 1200, useNativeDriver: true }),
@@ -91,7 +113,6 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
   }, [floatAnim, spinAnim]);
 
   const spin = spinAnim.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
-
   function doSeek(delta: number) {
     if (isImage) return;
     try {
@@ -122,7 +143,6 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
     fireTimer.current = setTimeout(() => setShowFire(false), 900);
   }
 
-  // Double tap FREE — 450ms window, easy tap-tap
   function handleCenterTap() {
     const now = Date.now();
     if (now - lastCenterTap.current < 450) {
@@ -168,7 +188,6 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
     fanTimer.current = setTimeout(() => setShowFanMsg(false), 1500);
   }
 
-  // Swipe from avatar side — swipe right opens creator profile
   const panResponder = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 25 && Math.abs(g.dy) < 30,
@@ -196,10 +215,10 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
         <Pressable style={styles.tapSide} onPress={() => handleSideTap(10)} />
       </View>
       {seekFlash === "back" && (
-        <View style={[styles.seekFlash, styles.seekLeft]}><Text style={styles.seekText}>◀◀ 10s</Text></View>
+        <View style={[styles.seekFlash, styles.seekLeft]}><Text style={styles.seekText}>10 second</Text></View>
       )}
       {seekFlash === "forward" && (
-        <View style={[styles.seekFlash, styles.seekRight]}><Text style={styles.seekText}>10s ▶▶</Text></View>
+        <View style={[styles.seekFlash, styles.seekRight]}><Text style={styles.seekText}>10 second</Text></View>
       )}
       {showPauseIcon && (
         <View style={styles.pauseOverlay}>
@@ -208,7 +227,7 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
       )}
       {showFire && (
         <View style={styles.fireOverlay} pointerEvents="none">
-          <MaterialCommunityIcons name="fire" size={100} color="#FF6A00" />
+          <Text style={{ fontSize: 100 }}>🔥</Text>
         </View>
       )}
       {showFanMsg && (
@@ -217,7 +236,6 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
           <Text style={styles.fanToastText}>You are already a fan</Text>
         </View>
       )}
-      {/* BOTTOM — all down, just above bottom nav. Video stays middle. */}
       <View style={[styles.videoInfo, { bottom: 12 + bottomOffset }]} pointerEvents="box-none">
         <View style={styles.creatorRow}>
           <Pressable onPress={() => onOpenProfile && onOpenProfile(item.creator)}>
@@ -231,20 +249,14 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
         </View>
         <Text style={styles.title}>{item.title}</Text>
         <Text style={styles.description}>{item.description}</Text>
-        {/* SOUND WAVES — down under description + hashtags, no mute button here */}
         <View style={styles.wavesRow}>
           <View style={styles.wavesGlass}>
             <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
-            <View style={styles.wavesBars}>
-              {WAVES.map((h, i) => (
-                <View key={i} style={[styles.waveBar, { height: h }]} />
-              ))}
-            </View>
+            <RealWave playing={active && !paused && !muted} />
             <Text style={styles.wavesText} numberOfLines={1}>♪ {soundText}</Text>
           </View>
         </View>
       </View>
-      {/* RIGHT SIDE — moves, not statue. Swipe from this side also opens profile. */}
       <Animated.View style={[styles.actions, { bottom: 16 + bottomOffset, transform: [{ translateY: floatAnim }] }]}>
         <Pressable style={styles.avatarWrap} onPress={() => onOpenProfile && onOpenProfile(item.creator)}>
           <View style={styles.avatarCircle}>
@@ -254,21 +266,21 @@ function FeedVideo({ item, active, isLiked, isSaved, isFollowed, onFollow, onLik
         <Pressable style={styles.actionButton} onPress={doLikeFire}>
           <View style={[styles.glassAction, isLiked && styles.glassActionActive]}>
             <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
-            <MaterialCommunityIcons name={isLiked ? "fire" : "fire-outline"} size={23} color={isLiked ? "#FF6A00" : "#FFFFFF"} />
+            <Text style={{ fontSize: 26, opacity: isLiked ? 1 : 0.7 }}>🔥</Text>
           </View>
           <Text style={styles.actionText}>{formatCount(likeCount)}</Text>
         </Pressable>
         <Pressable style={styles.actionButton} onPress={onComment}>
           <View style={styles.glassAction}>
             <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
-            <MaterialCommunityIcons name="message-text-outline" size={22} color="#FFFFFF" />
+            <MaterialCommunityIcons name="message-circle-outline" size={23} color="#FFFFFF" />
           </View>
           <Text style={styles.actionText}>{formatCount(item.comments)}</Text>
         </Pressable>
         <Pressable style={styles.actionButton} onPress={onShare}>
           <View style={styles.glassAction}>
             <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
-            <MaterialCommunityIcons name="share-variant-outline" size={22} color="#FFFFFF" />
+            <MaterialCommunityIcons name="send" size={22} color="#FFFFFF" />
           </View>
           <Text style={styles.actionText}>{formatCount(item.shares)}</Text>
         </Pressable>
@@ -411,14 +423,13 @@ export default function HomeScreen() {
 
       <SafeAreaView pointerEvents="box-none" style={styles.uiLayer} edges={["top"]}>
         <View style={styles.topBar}>
-          <View style={styles.topTabs}>
-            <Pressable onPress={() => { setActiveTab("following"); setActiveIndex(0); }}>
-              <Text style={[styles.topTabText, activeTab === "following" && styles.topTabTextActive]}>Following</Text>
-              {activeTab === "following" && <View style={styles.topTabUnderline} />}
+          <View style={{ flexDirection: "row", borderRadius: 999, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", backgroundColor: "rgba(255,255,255,0.08)", paddingHorizontal: 6, paddingVertical: 4, gap: 4 }}>
+            <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
+            <Pressable onPress={() => { setActiveTab("following"); setActiveIndex(0); }} style={{ paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, backgroundColor: activeTab === "following" ? "rgba(255,255,255,0.18)" : "transparent" }}>
+              <Text style={[styles.topTabText, activeTab === "following" && styles.topTabTextActive]}>Creator</Text>
             </Pressable>
-            <Pressable onPress={() => { setActiveTab("loopa"); setActiveIndex(0); }}>
+            <Pressable onPress={() => { setActiveTab("loopa"); setActiveIndex(0); }} style={{ paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, backgroundColor: activeTab === "loopa" ? "rgba(255,255,255,0.18)" : "transparent" }}>
               <Text style={[styles.topTabText, activeTab === "loopa" && styles.topTabTextActive]}>Loopa</Text>
-              {activeTab === "loopa" && <View style={styles.topTabUnderline} />}
             </Pressable>
           </View>
           <Pressable style={styles.searchButton} onPress={() => router.push("/search")}>
@@ -439,47 +450,43 @@ const styles = StyleSheet.create({
   darkOverlay: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.16)" },
   uiLayer: { ...StyleSheet.absoluteFill, justifyContent: "space-between" },
   topBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 4, paddingLeft: 18, paddingRight: 12 },
-  topTabs: { flexDirection: "row", alignItems: "center", gap: 18 },
   topTabText: { color: "rgba(255,255,255,0.60)", fontSize: 16, fontWeight: "700", textAlign: "center" },
   topTabTextActive: { color: "#FFFFFF", fontSize: 17, fontWeight: "900" },
-  topTabUnderline: { height: 3, backgroundColor: "#FFFFFF", borderRadius: 2, marginTop: 4, marginHorizontal: 6 },
-  searchButton: { width: 42, height: 42, alignItems: "center", justifyContent: "center", overflow: "hidden", backgroundColor: "rgba(0,0,0,0.35)", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", borderRadius: 15 },
-  videoInfo: { position: "absolute", left: 18, right: 90, bottom: 12 },
-  creatorRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 },
-  creator: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
-  fanBtn: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#FFFFFF" },
-  fanBtnText: { color: "#000000", fontSize: 11, fontWeight: "900" },
-  fanToast: { position: "absolute", left: 18, right: 90, paddingHorizontal: 14, paddingVertical: 11, borderRadius: 999, overflow: "hidden", backgroundColor: "rgba(0,0,0,0.45)", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", alignItems: "center" },
-  fanToastText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800", textAlign: "center" },
-  title: { color: "#FFFFFF", fontSize: 20, fontWeight: "900", marginBottom: 6 },
-  description: { color: "rgba(255,255,255,0.82)", fontSize: 13, marginBottom: 10 },
-  wavesRow: { flexDirection: "row" },
-  wavesGlass: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 999, overflow: "hidden", backgroundColor: "rgba(0,0,0,0.35)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", maxWidth: "100%" },
-  wavesBars: { flexDirection: "row", alignItems: "flex-end", gap: 2, height: 28 },
-  waveBar: { width: 3, backgroundColor: "#FFFFFF", borderRadius: 2, opacity: 0.9 },
-  wavesText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700", flex: 1 },
-  actions: { position: "absolute", right: 8, bottom: 16, alignItems: "center", gap: 10 },
-  actionButton: { alignItems: "center", minWidth: 58 },
-  glassAction: { width: 44, height: 44, borderRadius: 22, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", backgroundColor: "rgba(0,0,0,0.35)" },
-  glassActionActive: { backgroundColor: "rgba(255,106,0,0.25)", borderColor: "rgba(255,106,0,0.70)" },
-  actionText: { color: "#FFFFFF", fontSize: 10, fontWeight: "700", marginTop: 3 },
+  searchButton: { width: 42, height: 42, alignItems: "center", justifyContent: "center", overflow: "hidden", borderRadius: 21, borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", backgroundColor: "rgba(255,255,255,0.08)" },
   loadingWrap: { flex: 1, backgroundColor: "#000000", alignItems: "center", justifyContent: "center" },
-  loadingL: { color: "#888888", fontSize: 72, fontWeight: "900" },
-  emptyWrap: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 },
-  emptyTitle: { color: "#FFFFFF", fontSize: 22, fontWeight: "900", textAlign: "center" },
-  emptyText: { color: "#AAAAAA", fontSize: 13, marginTop: 8, textAlign: "center" },
+  loadingL: { color: "#FFFFFF", fontSize: 72, fontWeight: "900" },
+  emptyWrap: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 24 },
+  emptyTitle: { color: "#FFFFFF", fontSize: 18, fontWeight: "800", textAlign: "center" },
+  emptyText: { color: "rgba(255,255,255,0.65)", fontSize: 14, textAlign: "center", marginTop: 8 },
   tapZones: { ...StyleSheet.absoluteFill, flexDirection: "row" },
   tapSide: { flex: 1 },
-  tapCenter: { flex: 1.2 },
-  seekFlash: { position: "absolute", top: "42%", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.55)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)" },
-  seekLeft: { left: 24 },
-  seekRight: { right: 24 },
-  seekText: { color: "#FFFFFF", fontSize: 14, fontWeight: "900" },
-  pauseOverlay: { position: "absolute", top: "42%", alignSelf: "center", width: 88, height: 88, borderRadius: 44, backgroundColor: "rgba(0,0,0,0.45)", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)" },
-  fireOverlay: { position: "absolute", top: "38%", alignSelf: "center", width: 120, height: 120, alignItems: "center", justifyContent: "center" },
-  avatarWrap: { alignItems: "center", marginBottom: 2 },
-  avatarCircle: { width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(255,255,255,0.18)", borderWidth: 1.5, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
-  avatarLetter: { color: "#FFFFFF", fontSize: 20, fontWeight: "900" },
-  musicDisc: { width: 42, height: 42, borderRadius: 21, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: "#FFFFFF", backgroundColor: "rgba(0,0,0,0.45)" },
-  musicAvatarText: { color: "#FFFFFF", fontSize: 20, fontWeight: "900" },
+  tapCenter: { flex: 2 },
+  seekFlash: { position: "absolute", top: "45%", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.55)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
+  seekLeft: { left: 20 },
+  seekRight: { right: 20 },
+  seekText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
+  pauseOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
+  fireOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
+  fanToast: { position: "absolute", left: 20, right: 20, alignItems: "center", paddingVertical: 10, borderRadius: 999, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
+  fanToastText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  videoInfo: { position: "absolute", left: 14, right: 78, bottom: 12 },
+  creatorRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  creator: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
+  fanBtn: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: "#FFFFFF" },
+  fanBtnText: { color: "#000000", fontSize: 12, fontWeight: "800" },
+  title: { color: "#FFFFFF", fontSize: 14, fontWeight: "700", marginTop: 6 },
+  description: { color: "rgba(255,255,255,0.85)", fontSize: 13, marginTop: 4 },
+  wavesRow: { marginTop: 10 },
+  wavesGlass: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 999, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.22)", backgroundColor: "rgba(255,255,255,0.08)" },
+  wavesText: { color: "#FFFFFF", fontSize: 12, fontWeight: "600", flex: 1 },
+  actions: { position: "absolute", right: 10, alignItems: "center", gap: 10 },
+  avatarWrap: { alignItems: "center" },
+  avatarCircle: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.18)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  avatarLetter: { color: "#FFFFFF", fontSize: 20, fontWeight: "800" },
+  actionButton: { alignItems: "center", gap: 3 },
+  glassAction: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center", overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", backgroundColor: "rgba(255,255,255,0.08)" },
+  glassActionActive: { borderColor: "rgba(255,255,255,0.45)", backgroundColor: "rgba(255,255,255,0.15)" },
+  actionText: { color: "#FFFFFF", fontSize: 11, fontWeight: "700" },
+  musicDisc: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", backgroundColor: "rgba(255,255,255,0.10)" },
+  musicAvatarText: { color: "#FFFFFF", fontSize: 18, fontWeight: "800" },
 });
