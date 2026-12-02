@@ -1,3 +1,6 @@
+// lib/comments.ts - Real Comments - Supabase via Worker - Piece 1
+const WORKER = "https://fan-made-backend.nexchatofficialllc.workers.dev";
+
 export type Comment = {
   id: string;
   text: string;
@@ -7,44 +10,92 @@ export type Comment = {
   replies?: Comment[];
 };
 
-let store: Record<string, Comment[]> = {
-  demo: [
-    { id: "1", text: "This loop is so good!", author_id: "user1", author: { username: "ava_loops" }, replies: [] },
-    { id: "2", text: "Join the loop!", author_id: "user2", author: { username: "ken" }, replies: [] },
-  ],
-};
-
 export async function getComments(contentId: string): Promise<Comment[]> {
-  return store[contentId] || store["demo"] || [];
+  try {
+    const res = await fetch(`${WORKER}/comments?videoId=${contentId}&contentId=${contentId}`);
+    const data = await res.json();
+    const list = Array.isArray(data) ? data : data?.comments || [];
+    return list.map((c: any) => ({
+      id: String(c.id),
+      text: String(c.text || c.comment || ""),
+      author_id: String(c.author_id || c.authorId || c.userId || c.user_id || "you"),
+      is_fami: Boolean(c.is_fami || c.isFami || c.author_id === "fami"),
+      author: { username: String(c.author?.username || c.username || c.creator || "you") },
+      replies: Array.isArray(c.replies) ? c.replies.map((r: any) => ({
+        id: String(r.id),
+        text: String(r.text || r.comment || ""),
+        author_id: String(r.author_id || r.authorId || r.userId || "you"),
+        is_fami: Boolean(r.is_fami || r.author_id === "fami"),
+        author: { username: String(r.author?.username || r.username || "you") },
+        replies: [],
+      })) : [],
+    }));
+  } catch {
+    return [];
+  }
 }
-
 export async function addComment(contentId: string, userId: string, text: string): Promise<Comment> {
-  const c: Comment = { id: Date.now().toString(), text, author_id: userId, author: { username: "you" }, replies: [] };
-  if (!store[contentId]) store[contentId] = [];
-  store[contentId].push(c);
-  return c;
+  const clean = text.trim();
+  if (!clean) throw new Error("Empty comment");
+  const res = await fetch(`${WORKER}/comments`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ contentId, videoId: contentId, userId, author_id: userId, text: clean }),
+  });
+  const data = await res.json().catch(() => ({}));
+  const c = data?.comment || data || {};
+  return {
+    id: String(c.id || Date.now().toString()),
+    text: String(c.text || c.comment || clean),
+    author_id: String(c.author_id || c.authorId || userId),
+    is_fami: Boolean(c.is_fami || false),
+    author: { username: String(c.author?.username || c.username || "you") },
+    replies: [],
+  };
 }
-
 export async function likeComment(commentId: string, userId: string): Promise<void> {
-  return;
+  await fetch(`${WORKER}/comments/like`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ commentId, userId }),
+  }).catch(() => {});
 }
 
 export async function replyToComment(commentId: string, userId: string, text: string): Promise<Comment> {
-  const c: Comment = { id: Date.now().toString(), text, author_id: userId, author: { username: "you" }, replies: [] };
-  for (const key of Object.keys(store)) {
-    const parent = store[key].find((x) => x.id === commentId);
-    if (parent) {
-      if (!parent.replies) parent.replies = [];
-      parent.replies.push(c);
-      break;
-    }
-  }
-  return c;
+  const clean = text.trim();
+  if (!clean) throw new Error("Empty reply");
+  const res = await fetch(`${WORKER}/comments/reply`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ parentId: commentId, commentId, userId, author_id: userId, text: clean }),
+  });
+  const data = await res.json().catch(() => ({}));
+  const c = data?.reply || data?.comment || data || {};
+  return {
+    id: String(c.id || Date.now().toString()),
+    text: String(c.text || c.comment || clean),
+    author_id: String(c.author_id || c.authorId || userId),
+    is_fami: false,
+    author: { username: String(c.author?.username || c.username || "you") },
+    replies: [],
+  };
 }
 
 export async function askFami(contentId: string, userId: string, text: string): Promise<Comment> {
-  const c: Comment = { id: Date.now().toString(), text: `Yep, that's me. Fami here. You asked: ${text}`, author_id: "fami", is_fami: true, author: { username: "fami" }, replies: [] };
-  if (!store[contentId]) store[contentId] = [];
-  store[contentId].push(c);
-  return c;
+  const clean = text.trim();
+  const res = await fetch(`${WORKER}/fami/comment`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ contentId, videoId: contentId, userId, text: clean }),
+  });
+  const data = await res.json().catch(() => ({}));
+  const c = data?.comment || data?.reply || data || {};
+  return {
+    id: String(c.id || Date.now().toString()),
+    text: String(c.text || c.reply || `Yep, that's me. Fami here. You asked: ${clean}`),
+    author_id: "fami",
+    is_fami: true,
+    author: { username: "fami" },
+    replies: [],
+  };
 }
