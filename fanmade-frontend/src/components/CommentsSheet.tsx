@@ -51,14 +51,14 @@ export default function CommentsSheet({ visible, onClose, contentId, videoId, cu
     } catch {}
   }
 
-  function Avatar({ isFami, username }: { isFami?: boolean; username?: string }) {
+    function Avatar({ isFami, username }: { isFami?: boolean; username?: string }) {
     if (isFami) {
       if (famiAvatarUri) return <Image source={{ uri: famiAvatarUri }} style={styles.avatar} />;
-      return <Image source={DEFAULT_FAMI_AVATAR} style={styles.avatar} />;
+      return <View style={[styles.avatarEmpty, { backgroundColor: "#FFFFFF" }]}><Text style={[styles.avatarLetter, { color: "#000000" }]}>F</Text></View>;
     }
     return <View style={styles.avatarEmpty}><Text style={styles.avatarLetter}>{(username || "C").charAt(0).toUpperCase()}</Text></View>;
   }
-
+  
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.overlay}>
