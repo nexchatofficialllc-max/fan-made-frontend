@@ -54,9 +54,163 @@ export default function CreatePost() {
   const [famiAnalyze, setFamiAnalyze] = useState("");
   const [famiEditTip, setFamiEditTip] = useState("");
 
-  return null; // Piece 2 = UI
-}
+  const videoUri = media.find((m) => isVideoUri(m)) ?? null;
+  const postPlayer = useVideoPlayer(videoUri ?? "", (p) => { p.loop = true; p.muted = true; });
+  const selectedTrack = loopaMusic.find((m) => m.title === music) ?? loopaMusic[0];
+  const musicUrl = selectedTrack?.url ?? null;
+  const musicPlayer = useVideoPlayer(musicUrl ?? "", (p) => { p.loop = true; p.muted = false; });
 
+  useEffect(() => {
+    if (params.media && typeof params.media === "string") {
+      try {
+        const arr = JSON.parse(params.media);
+        if (Array.isArray(arr)) {
+          const uris = arr.map((it: any) => typeof it === "string" ? it : it?.uri).filter(Boolean);
+          setMedia(uris.slice(0, MAX_IMAGES));
+        }
+      } catch {}
+    }
+    if (params.videoUri && typeof params.videoUri === "string") {
+      setMedia((prev) => (prev.includes(params.videoUri as string) ? prev : [params.videoUri as string, ...prev].slice(0, MAX_IMAGES)));
+    }
+  }, [params.media, params.videoUri]);
+
+  useEffect(() => {
+    if (videoUri) { try { postPlayer.play(); } catch {} }
+    else { try { postPlayer.pause(); } catch {} }
+  }, [videoUri, postPlayer]);
+
+  const hashtags = parseHashtags(desc);
+
+  async function loadFamiHashtags() {
+    if (!desc.trim()) return;
+    setFamiLoading(true);
+    try {
+      const res = await fetch(`${WORKER}/fami/hashtags`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ videoTitle: desc.slice(0, 80), caption: desc, interests: [] }),
+      });
+      const data: any = await res.json().catch(() => ({}));
+      const list = data.hashtags || data.tags || [];
+      const arr = Array.isArray(list) ? list : String(list).split("\n");
+      const clean = arr.map((s: string) => String(s).trim().replace("#", "").replace(",", "")).filter(Boolean).slice(0, 8);
+      if (clean.length > 0) setFamiTags(clean);
+    } catch {}
+    setFamiLoading(false);
+  }
+
+  async function loadFamiAnalyze() {
+    try {
+      const res = await fetch(`${WORKER}/fami/analyze`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ videoTitle: desc.slice(0, 80), caption: desc, description: desc }),
+      });
+      const data: any = await res.json().catch(() => ({}));
+      if (data.text || data.reply) setFamiAnalyze(String(data.text || data.reply));
+    } catch {}
+  }
+
+  async function loadFamiEditHelp() {
+    try {
+      const res = await fetch(`${WORKER}/fami/edit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ videoTitle: desc.slice(0, 80), caption: desc, whatUserWants: "make it better" }),
+      });
+      const data: any = await res.json().catch(() => ({}));
+      if (data.text || data.reply) setFamiEditTip(String(data.text || data.reply));
+    } catch {}
+  }
+
+  function addFamiTag(tag: string) {
+    const clean = tag.replace("#", "");
+    if (desc.includes(`#${clean}`)) return;
+    setDesc((prev) => (prev.trim() === "" ? `#${clean}` : `${prev.trim()} #${clean}`));
+  }
+  function goHome() { router.push("/(tabs)"); }
+  function openEditor() {
+    setPanel(null);
+    setShowEditor(true);
+    if (music === "Original Sound") { try { postPlayer.muted = false; postPlayer.play(); } catch {} }
+  }
+
+  if (showEditor) return null; // Piece 3 = Editor
+
+  return (
+    <SafeAreaView style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]} edges={["top", "bottom"]}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+        <View style={styles.header}>
+          <TouchableOpacity onPress={goHome}><Text style={styles.back}>{t("back")}</Text></TouchableOpacity>
+          <Text style={styles.title}>{t("create")}</Text>
+          <TouchableOpacity onPress={goHome}><Text style={styles.next}>{t("cancel")}</Text></TouchableOpacity>
+        </View>
+
+        <TouchableOpacity style={[styles.glassBtn, styles.pickBtn]} onPress={() => router.push({ pathname: "/create/media-picker", params: { type: "Photos" } })}>
+          <MaterialCommunityIcons name="image" size={20} color="#000000" />
+          <Text style={styles.pickBtnText}>{media.length > 0 ? `${t("changeVideo")} (${media.length}/${MAX_IMAGES})` : t("pickVideo")}</Text>
+        </TouchableOpacity>
+
+        <View style={styles.topRow}>
+          <View style={styles.leftCol}>
+            <View style={[styles.glass, styles.previewBox]}>
+              {videoUri ? (
+                <VideoView player={postPlayer} style={styles.previewVideo} contentFit="cover" nativeControls={false} />
+              ) : media[0] ? (
+                <Image source={{ uri: media[0] }} style={styles.previewVideo} resizeMode="cover" />
+              ) : (
+                <View style={styles.previewEmpty}><Text style={styles.previewEmptyText}>{t("noVideo")}</Text></View>
+              )}
+              {!!overlayText && <Text style={styles.previewOverlayText}>{overlayText}</Text>}
+              <TouchableOpacity onPress={openEditor} activeOpacity={0.8} style={styles.tapLayer}>
+                <Text style={styles.tapEditText}>Tap to edit • Sound on</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.previewLabel}>{t("preview")} • {media.length}/{MAX_IMAGES}</Text>
+            <Text style={styles.appliedText}>{filter !== "None" ? `Filter: ${filter}  ` : ""}{effect !== "None" ? `Effect: ${effect}  ` : ""}{music !== "Original Sound" ? `Music: ${music}` : "Original Sound"}</Text>
+          </View>
+
+          <View style={styles.rightCol}>
+            <Text style={styles.label}>{t("description")}</Text>
+            <View style={[styles.glass, styles.inputWrap]}>
+              <TextInput value={desc} onChangeText={setDesc} placeholder={`${t("description")} + #hashtags`} placeholderTextColor="#AAAAAA" style={styles.input} multiline />
+            </View>
+            {hashtags.length > 0 && <Text style={styles.joinedHashtags}>{hashtags.map((h) => `#${h}`).join(" ")}</Text>}
+
+            <Text style={styles.label}>Fami {t("suggests")}</Text>
+            <TouchableOpacity onPress={loadFamiHashtags} style={[styles.glassBtn, styles.famiMainBtn]}>
+              <Text style={styles.famiMainBtnText}>{famiLoading ? "Fami is thinking..." : "Ask Fami for hashtags"}</Text>
+            </TouchableOpacity>
+            <View style={styles.famiRow}>
+              {famiTags.map((tag) => (
+                <TouchableOpacity key={tag} onPress={() => addFamiTag(tag)} style={styles.famiChip}>
+                  <Text style={styles.famiChipText}>#{tag} +</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TouchableOpacity onPress={loadFamiAnalyze} style={[styles.glass, styles.famiSmallBtn]}><Text style={styles.famiSmallBtnText}>Ask Fami: Analyze video</Text></TouchableOpacity>
+            {!!famiAnalyze && <Text style={styles.famiResult}>{famiAnalyze}</Text>}
+            <TouchableOpacity onPress={loadFamiEditHelp} style={[styles.glass, styles.famiSmallBtn]}><Text style={styles.famiSmallBtnText}>Ask Fami: Help in edit</Text></TouchableOpacity>
+            {!!famiEditTip && <Text style={styles.famiResult}>{famiEditTip}</Text>}
+
+            <Text style={styles.label}>{t("tagSomeone")}</Text>
+            <View style={[styles.glass, styles.inputWrap]}>
+              <TextInput value={tagged} onChangeText={setTagged} placeholder="@username" placeholderTextColor="#AAAAAA" style={styles.input} />
+            </View>
+          </View>
+        </View>
+      </ScrollView>
+
+      <View style={styles.bottom}>
+        <TouchableOpacity style={[styles.glassBtn, styles.postBtn]} onPress={() => {}}>
+          <Text style={styles.postBtnText}>{posting ? t("uploading") : t("postBtn")}</Text>
+        </TouchableOpacity>
+      </View>
+      {toast !== "" && (<View style={[styles.glass, styles.toast]}><Text style={styles.toastText}>{toast}</Text></View>)}
+    </SafeAreaView>
+  );
+}
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000000" },
   // LIQUID + GLASS - base card
@@ -81,3 +235,63 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
 });
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { uploadThumbnailToServer } from "./upload";
+
+const WORKER = "https://fan-made-backend.nexchatofficialllc.workers.dev";
+const LOCK_KEY = "fami_avatar_uploaded";
+const URL_KEY = "fami_avatar_url";
+
+// Local file you added in assets/
+export const LOCAL_FAMI_AVATAR = require("../assets/fami-avatar.png");
+
+// 1. Check if already uploaded once
+export async function isFamiAvatarLocked(): Promise<boolean> {
+  const v = await AsyncStorage.getItem(LOCK_KEY);
+  return v === "1";
+}
+
+// 2. Get saved Fami avatar url - or local file if not yet uploaded
+export async function getFamiAvatarUrl(): Promise<string | null> {
+  const url = await AsyncStorage.getItem(URL_KEY);
+  return url;
+}
+
+// 3. ONE TIME ONLY - upload + lock forever
+// If already locked, it does NOTHING and returns locked:true
+// Button uses this - after this, button closes forever
+export async function uploadFamiAvatarOnce(localUri: string) {
+  const locked = await isFamiAvatarLocked();
+  if (locked) {
+    return { locked: true, url: await getFamiAvatarUrl() };
+  }
+
+  // Upload image to R2 via Worker
+  const uploaded: any = await uploadThumbnailToServer(localUri);
+  const url = typeof uploaded === "string" ? uploaded : uploaded?.url || uploaded?.fileUrl || uploaded?.key || "";
+  if (!url) throw new Error("Upload gave no URL");
+
+  const fullUrl = url.startsWith("http") ? url : `${WORKER}/file?key=${encodeURIComponent(url)}`;
+
+  // Save to backend as Fami avatar
+  try {
+    await fetch(`${WORKER}/fami/avatar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ avatarUrl: fullUrl }),
+    });
+  } catch {}
+
+  // LOCK FOREVER
+  await AsyncStorage.setItem(URL_KEY, fullUrl);
+  await AsyncStorage.setItem(LOCK_KEY, "1");
+
+  return { locked: false, url: fullUrl };
+}
+
+// 4. For button - returns true if button should show
+// Button shows ONLY if NOT locked
+export async function shouldShowFamiUploadButton(): Promise<boolean> {
+  const locked = await isFamiAvatarLocked();
+  return !locked;
+}
