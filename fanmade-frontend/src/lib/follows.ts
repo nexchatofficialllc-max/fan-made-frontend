@@ -21,3 +21,36 @@ export async function getFollowedCreators(currentUserId: string): Promise<string
     return [];
   }
 }
+
+export async function getFans(creator: string): Promise<string[]> {
+  try {
+    const res = await fetch(`${WORKER}/follows/fans?creator=${encodeURIComponent(creator)}`);
+    const data = await res.json().catch(() => []);
+    const list = Array.isArray(data) ? data : data?.fans || data?.followers || [];
+    return list.map((x: any) => String(typeof x === "string" ? x : x.user_id || x.follower_id || x.userId || x.id || "")).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+export async function isFollowing(creator: string, currentUserId: string): Promise<boolean> {
+  try {
+    const followed = await getFollowedCreators(currentUserId);
+    return followed.includes(creator.replace("@", ""));
+  } catch {
+    return false;
+  }
+}
+
+export async function getFollowCounts(creator: string, currentUserId: string) {
+  // Creator = people you follow, Fan = people who follow you
+  try {
+    const [following, fans] = await Promise.all([
+      getFollowedCreators(currentUserId),
+      getFans(creator),
+    ]);
+    return { creatorCount: following.length, fanCount: fans.length, following, fans };
+  } catch {
+    return { creatorCount: 0, fanCount: 0, following: [], fans: [] };
+  }
+}
