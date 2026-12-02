@@ -52,18 +52,24 @@ function AutoThumb({ item }: { item: VideoItem }) {
       if (item.thumbnail) return;
       if (thumbCache[item.id]) { setThumb(thumbCache[item.id]); return; }
       if (item.uri.includes(".jpg") || item.uri.includes(".png") || item.uri.includes(".webp")) { thumbCache[item.id] = item.uri; setThumb(item.uri); return; }
-      try {
-        const res = await VideoThumbnails.getThumbnailAsync(item.uri, { time: 1000 });
-        if (alive && res.uri) { thumbCache[item.id] = res.uri; setThumb(res.uri); }
-      } catch {}
+      // Try many parts of video — never leave it black
+      const tries = [500, 1000, 2000, 3000, 5000];
+      for (const t of tries) {
+        try {
+          const res = await VideoThumbnails.getThumbnailAsync(item.uri, { time: t });
+          if (alive && res.uri) { thumbCache[item.id] = res.uri; setThumb(res.uri); return; }
+        } catch {}
+        if (!alive) return;
+      }
     }
     make();
     return () => { alive = false; };
   }, [item.id]);
   if (thumb) return <Image source={{ uri: thumb }} style={styles.videoThumb} />;
+  // No black — bubble grey + play, while it tries again
   return (
-    <View style={[styles.videoThumb, styles.videoThumbEmpty]}>
-      <Text style={styles.autoThumbText}>Auto</Text>
+    <View style={[styles.videoThumb, styles.videoThumbEmpty, { backgroundColor: "#2A2A2A" }]}>
+      <Text style={styles.autoThumbText}>Loopa</Text>
       <MaterialCommunityIcons name="play" size={26} color="#FFFFFF" />
     </View>
   );
