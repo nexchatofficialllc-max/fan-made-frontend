@@ -11,6 +11,7 @@ import ShareSheet from "../../components/ShareSheet";
 import { toggleSave, getSavedVideoIds } from "../../lib/saved";
 import { toggleLike, getLikedVideoIds } from "../../lib/likes";
 import { toggleFollow, getFollowedCreators } from "../../lib/follows";
+import { addShare } from "../../lib/shares";
 import { useLanguage } from "../../lib/language";
 
 const WORKER = "https://fan-made-backend.nexchatofficialllc.workers.dev";
