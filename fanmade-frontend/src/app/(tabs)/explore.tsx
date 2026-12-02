@@ -75,11 +75,12 @@ type RealVideo = { id: string; title: string; creator: string; views: string; vi
 
 const CATEGORIES = [
   { value: "All", key: "catAll", fallback: "All" },
-  { value: "Anime", key: "catAnime", fallback: "Anime" },
-  { value: "Animation", key: "catAnimation", fallback: "Animation" },
-  { value: "Drawing", key: "catDrawing", fallback: "Drawing" },
-  { value: "Music", key: "catMusic", fallback: "Music" },
-  { value: "Gaming", key: "catGaming", fallback: "Gaming" },
+  { value: "Top", key: "catTop", fallback: "Top" },
+  { value: "Top View", key: "catTopView", fallback: "Top View" },
+  { value: "Recent Posts", key: "catRecent", fallback: "Recent Posts" },
+  { value: "Top Creator", key: "catTopCreator", fallback: "Top Creator" },
+  { value: "Video", key: "catVideo", fallback: "Video" },
+  { value: "Trending", key: "catTrending", fallback: "Trending" },
 ];
 
 export default function ExploreScreen() {
