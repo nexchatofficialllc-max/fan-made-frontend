@@ -6,7 +6,6 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { uploadVideoToServer, uploadThumbnailToServer } from "../../../lib/upload";
 import { useLanguage } from "../../../lib/language";
-
 const MAX_IMAGES = 10;
 const WORKER = "https://fan-made-backend.nexchatofficialllc.workers.dev";
 
@@ -19,7 +18,6 @@ function isImageUri(uri: string) {
   return u.endsWith(".jpg") || u.endsWith(".jpeg") || u.endsWith(".png") || u.endsWith(".webp") || u.endsWith(".heic") || u.endsWith(".gif") || u.includes("image");
 }
 function isVideoUri(uri: string) { return !!uri && !isImageUri(uri); }
-
 const FILTERS = ["None", "Bright", "Warm", "Cool", "B&W"];
 const EFFECTS = ["None", "Sparkle", "Vintage", "Blur"];
 
@@ -34,7 +32,6 @@ export default function CreatePost() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ media?: string; videoUri?: string }>();
   const { t } = useLanguage();
-
   const [media, setMedia] = useState<string[]>([]);
   const [desc, setDesc] = useState("");
   const [tagged, setTagged] = useState("");
@@ -47,8 +44,6 @@ export default function CreatePost() {
   const [overlayText, setOverlayText] = useState("");
   const [panel, setPanel] = useState<null | "filters" | "effect" | "music" | "text">(null);
   const [loopaMusic, setLoopaMusic] = useState<LoopaTrack[]>(FALLBACK_MUSIC);
-
-  // FAMI - real
   const [famiTags, setFamiTags] = useState<string[]>([]);
   const [famiLoading, setFamiLoading] = useState(false);
   const [famiAnalyze, setFamiAnalyze] = useState("");
@@ -59,7 +54,6 @@ export default function CreatePost() {
   const selectedTrack = loopaMusic.find((m) => m.title === music) ?? loopaMusic[0];
   const musicUrl = selectedTrack?.url ?? null;
   const musicPlayer = useVideoPlayer(musicUrl ?? "", (p) => { p.loop = true; p.muted = false; });
-
   useEffect(() => {
     if (params.media && typeof params.media === "string") {
       try {
@@ -74,14 +68,12 @@ export default function CreatePost() {
       setMedia((prev) => (prev.includes(params.videoUri as string) ? prev : [params.videoUri as string, ...prev].slice(0, MAX_IMAGES)));
     }
   }, [params.media, params.videoUri]);
-
   useEffect(() => {
     if (videoUri) { try { postPlayer.play(); } catch {} }
     else { try { postPlayer.pause(); } catch {} }
   }, [videoUri, postPlayer]);
 
   const hashtags = parseHashtags(desc);
-
   async function loadFamiHashtags() {
     if (!desc.trim()) return;
     setFamiLoading(true);
@@ -99,7 +91,6 @@ export default function CreatePost() {
     } catch {}
     setFamiLoading(false);
   }
-
   async function loadFamiAnalyze() {
     try {
       const res = await fetch(`${WORKER}/fami/analyze`, {
@@ -123,7 +114,6 @@ export default function CreatePost() {
       if (data.text || data.reply) setFamiEditTip(String(data.text || data.reply));
     } catch {}
   }
-
   function addFamiTag(tag: string) {
     const clean = tag.replace("#", "");
     if (desc.includes(`#${clean}`)) return;
@@ -135,8 +125,7 @@ export default function CreatePost() {
     setShowEditor(true);
     if (music === "Original Sound") { try { postPlayer.muted = false; postPlayer.play(); } catch {} }
   }
-
-    useEffect(() => {
+  useEffect(() => {
     (async () => {
       try {
         const res = await fetch(`${WORKER}/music`);
@@ -151,7 +140,6 @@ export default function CreatePost() {
       } catch {}
     })();
   }, []);
-
   useEffect(() => {
     try {
       if (showEditor) {
@@ -163,7 +151,6 @@ export default function CreatePost() {
       }
     } catch {}
   }, [showEditor, music, musicUrl, postPlayer, musicPlayer]);
-
   async function onPost() {
     if (media.length === 0) { Alert.alert(t("selectVideoFirst"), t("pickVideoMsg")); return; }
     setPosting(true); setToast(t("uploading"));
@@ -214,8 +201,6 @@ export default function CreatePost() {
     if (filter === "B&W") return { backgroundColor: "rgba(0,0,0,0.30)" };
     return { backgroundColor: "transparent" };
   }
-
-  // --- EDITOR ---
   if (showEditor) {
     return (
       <SafeAreaView style={[styles.editorContainer, { paddingTop: insets.top }]} edges={["top"]}>
@@ -297,7 +282,6 @@ export default function CreatePost() {
       </SafeAreaView>
     );
   }
-
   return (
     <SafeAreaView style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]} edges={["top", "bottom"]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
@@ -311,7 +295,6 @@ export default function CreatePost() {
           <MaterialCommunityIcons name="image" size={20} color="#000000" />
           <Text style={styles.pickBtnText}>{media.length > 0 ? `${t("changeVideo")} (${media.length}/${MAX_IMAGES})` : t("pickVideo")}</Text>
         </TouchableOpacity>
-
         <View style={styles.topRow}>
           <View style={styles.leftCol}>
             <View style={[styles.glass, styles.previewBox]}>
@@ -330,7 +313,6 @@ export default function CreatePost() {
             <Text style={styles.previewLabel}>{t("preview")} • {media.length}/{MAX_IMAGES}</Text>
             <Text style={styles.appliedText}>{filter !== "None" ? `Filter: ${filter}  ` : ""}{effect !== "None" ? `Effect: ${effect}  ` : ""}{music !== "Original Sound" ? `Music: ${music}` : "Original Sound"}</Text>
           </View>
-
           <View style={styles.rightCol}>
             <Text style={styles.label}>{t("description")}</Text>
             <View style={[styles.glass, styles.inputWrap]}>
@@ -363,7 +345,7 @@ export default function CreatePost() {
       </ScrollView>
 
       <View style={styles.bottom}>
-        <TouchableOpacity style={[styles.glassBtn, styles.postBtn]} onPress={() => {}}>
+        <TouchableOpacity style={[styles.glassBtn, styles.postBtn, posting && styles.postBtnDisabled]} onPress={onPost} disabled={posting}>
           <Text style={styles.postBtnText}>{posting ? t("uploading") : t("postBtn")}</Text>
         </TouchableOpacity>
       </View>
@@ -373,7 +355,6 @@ export default function CreatePost() {
 }
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000000" },
-  // LIQUID + GLASS - base card
   glass: {
     backgroundColor: "rgba(255,255,255,0.08)",
     borderWidth: 1,
@@ -427,67 +408,38 @@ const styles = StyleSheet.create({
   tapEditText: { color: "#fff", fontSize: 11 },
   bottom: { padding: 16 },
   postBtn: { paddingVertical: 14, alignItems: "center" },
+  postBtnDisabled: { opacity: 0.6 },
   postBtnText: { color: "#000000", fontSize: 16, fontWeight: "800" },
   toast: { position: "absolute", bottom: 90, alignSelf: "center", paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999 },
   toastText: { color: "#fff" },
+  editorContainer: { flex: 1, backgroundColor: "#000" },
+  editorVideoWrap: { flex: 1 },
+  editorVideo: { flex: 1, width: "100%" },
+  editorEmpty: { alignItems: "center", justifyContent: "center" },
+  editorEmptyText: { color: "#fff" },
+  filterOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+  sparkle: { position: "absolute", top: 40, left: 0, right: 0, textAlign: "center", fontSize: 24 },
+  vintageOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(255,200,100,0.15)" },
+  overlayText: { position: "absolute", top: "40%", left: 0, right: 0, textAlign: "center", color: "#fff", fontSize: 22, fontWeight: "800" },
+  musicBadge: { position: "absolute", bottom: 120, left: 16, color: "#fff", fontSize: 12 },
+  editorTop: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", justifyContent: "space-between", padding: 16 },
+  doneBtn: { backgroundColor: "#fff", paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999 },
+  doneBtnText: { color: "#000", fontWeight: "800" },
+  toolsCol: { gap: 10 },
+  toolBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(0,0,0,0.5)", paddingHorizontal: 10, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,255,255,0.3)" },
+  toolBtnActive: { backgroundColor: "#fff" },
+  toolText: { color: "#fff", fontSize: 12, fontWeight: "700" },
+  toolTextActive: { color: "#000" },
+  panel: { position: "absolute", bottom: 0, left: 0, right: 0, flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 16 },
+  musicPanel: { flexDirection: "column", maxHeight: 300 },
+  panelTitle: { color: "#fff", fontWeight: "800", marginBottom: 8 },
+  musicRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, paddingHorizontal: 8, borderRadius: 12 },
+  musicTitle: { color: "#fff", fontWeight: "700" },
+  musicArtist: { color: "rgba(255,255,255,0.6)", fontSize: 12 },
+  check: { color: "#000", fontWeight: "800" },
+  optionChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,255,255,0.3)" },
+  optionChipActive: { backgroundColor: "#fff" },
+  optionText: { color: "#fff", fontWeight: "700" },
+  optionTextActive: { color: "#000" },
+  textInput: { flex: 1, backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 12, padding: 12, color: "#fff", minWidth: "100%" },
 });
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { uploadThumbnailToServer } from "./upload";
-
-const WORKER = "https://fan-made-backend.nexchatofficialllc.workers.dev";
-const LOCK_KEY = "fami_avatar_uploaded";
-const URL_KEY = "fami_avatar_url";
-
-// Local file you added in assets/
-export const LOCAL_FAMI_AVATAR = require("../assets/fami-avatar.png");
-
-// 1. Check if already uploaded once
-export async function isFamiAvatarLocked(): Promise<boolean> {
-  const v = await AsyncStorage.getItem(LOCK_KEY);
-  return v === "1";
-}
-
-// 2. Get saved Fami avatar url - or local file if not yet uploaded
-export async function getFamiAvatarUrl(): Promise<string | null> {
-  const url = await AsyncStorage.getItem(URL_KEY);
-  return url;
-}
-
-// 3. ONE TIME ONLY - upload + lock forever
-// If already locked, it does NOTHING and returns locked:true
-// Button uses this - after this, button closes forever
-export async function uploadFamiAvatarOnce(localUri: string) {
-  const locked = await isFamiAvatarLocked();
-  if (locked) {
-    return { locked: true, url: await getFamiAvatarUrl() };
-  }
-
-  // Upload image to R2 via Worker
-  const uploaded: any = await uploadThumbnailToServer(localUri);
-  const url = typeof uploaded === "string" ? uploaded : uploaded?.url || uploaded?.fileUrl || uploaded?.key || "";
-  if (!url) throw new Error("Upload gave no URL");
-
-  const fullUrl = url.startsWith("http") ? url : `${WORKER}/file?key=${encodeURIComponent(url)}`;
-
-  // Save to backend as Fami avatar
-  try {
-    await fetch(`${WORKER}/fami/avatar`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ avatarUrl: fullUrl }),
-    });
-  } catch {}
-
-  // LOCK FOREVER
-  await AsyncStorage.setItem(URL_KEY, fullUrl);
-  await AsyncStorage.setItem(LOCK_KEY, "1");
-
-  return { locked: false, url: fullUrl };
-}
-
-// 4. For button - returns true if button should show
-// Button shows ONLY if NOT locked
-export async function shouldShowFamiUploadButton(): Promise<boolean> {
-  const locked = await isFamiAvatarLocked();
-  return !locked;
-}
