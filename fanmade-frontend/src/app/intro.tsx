@@ -9,11 +9,11 @@ import {
 import { router } from "expo-router";
 
 const LETTERS = [
-  { letter: "L", color: "#FFFFFF" },
-  { letter: "O", color: "#FFFFFF" },
-  { letter: "O", color: "#FFFFFF" },
-  { letter: "P", color: "#FFFFFF" },
-  { letter: "A", color: "#FFFFFF" },
+  { letter: "L", color: "#FF5A5A" },
+  { letter: "O", color: "#FFB800" },
+  { letter: "O", color: "#00D4FF" },
+  { letter: "P", color: "#A78BFA" },
+  { letter: "A", color: "#00FF9D" },
 ];
 
 export default function IntroScreen() {
@@ -103,10 +103,19 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
   },
 
-  studio: {
+    studio: {
     marginTop: 10,
-    color: "#666666",
-    fontSize: 11,
-    letterSpacing: 2,
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 3,
+    textShadowColor: "#FFFFFF",
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 18,
+    shadowColor: "#FFFFFF",
+    shadowOpacity: 0.9,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 10,
+    opacity: 0.95,
   },
-});
