@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { View, Text, FlatList, TextInput, Pressable, StyleSheet, KeyboardAvoidingView, Platform, Modal, Image } from "react-native";
 import { getComments, addComment, likeComment, replyToComment, askFami, Comment } from "../lib/comments";
-import { DEFAULT_FAMI_AVATAR, getFamiAvatar } from "../lib/fami-avatar";
+import { getFamiAvatar } from "../lib/fami-avatar";
 import WhisperSheet from "./WhisperSheet";
 
 type Props = { visible: boolean; onClose: () => void; contentId?: string; videoId?: string; currentUserId?: string; onCommentAdded?: () => void; videoTitle?: string; videoCaption?: string };
