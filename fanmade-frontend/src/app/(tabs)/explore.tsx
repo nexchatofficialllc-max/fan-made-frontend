@@ -1,4 +1,4 @@
-// app/(tabs)/explore.tsx — Restart Piece 1 — 16:9 + 3 min only, not random
+// app/(tabs)/explore.tsx — CLEAN START — Piece 1 — 16:9 + 3 min only
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Animated, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -6,7 +6,6 @@ import { useRouter } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
-import { useVideoPlayer, VideoView } from "expo-video";
 import { useWindowDimensions } from "react-native";
 import CommentsSheet from "../../components/CommentsSheet";
 import ShareSheet from "../../components/ShareSheet";
@@ -48,14 +47,7 @@ function BouncingDots() {
   const d3 = React.useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const bounce = (v: any, delay: number) =>
-      Animated.loop(
-        Animated.sequence([
-          Animated.delay(delay),
-          Animated.timing(v, { toValue: -12, duration: 300, useNativeDriver: true }),
-          Animated.timing(v, { toValue: 0, duration: 300, useNativeDriver: true }),
-          Animated.delay(200),
-        ])
-      );
+      Animated.loop(Animated.sequence([Animated.delay(delay), Animated.timing(v, { toValue: -12, duration: 300, useNativeDriver: true }), Animated.timing(v, { toValue: 0, duration: 300, useNativeDriver: true }), Animated.delay(200)]));
     const a1 = bounce(d1, 0);
     const a2 = bounce(d2, 150);
     const a3 = bounce(d3, 300);
@@ -82,7 +74,6 @@ const CATEGORIES = [
   { value: "Video", key: "catVideo", fallback: "Video" },
   { value: "Trending", key: "catTrending", fallback: "Trending" },
 ];
-
 export default function ExploreScreen() {
   const { t } = useLanguage();
   const [search, setSearch] = useState("");
@@ -135,44 +126,33 @@ export default function ExploreScreen() {
         });
       setVideos(mapped);
       const seen = new Map<string, { id: string; name: string; bio: string }>();
-      mapped.forEach((v) => {
-        if (!seen.has(v.creator)) seen.set(v.creator, { id: v.creator, name: v.creator, bio: "@" + v.creator });
-      });
+      mapped.forEach((v) => { if (!seen.has(v.creator)) seen.set(v.creator, { id: v.creator, name: v.creator, bio: "@" + v.creator }); });
       setCreators(Array.from(seen.values()));
-    } catch {
-      setIsOffline(true);
-      setVideos([]);
-    }
+    } catch { setIsOffline(true); setVideos([]); }
     setLoading(false);
   }
 
-    // New categories = Top / Top View / Recent Posts / Top Creator / Video / Trending
+  // New categories = Top / Top View / Recent Posts / Top Creator / Video / Trending
   const baseFiltered = (() => {
     let list = videos.filter((item) => {
       const q = search.trim().toLowerCase();
       return !q || item.title.toLowerCase().includes(q) || item.creator.toLowerCase().includes(q) || item.category.toLowerCase().includes(q);
     });
-    if (selectedCategory === "Top") {
-      list = [...list].sort((a, b) => (b.likes * 2 + b.viewsNum) - (a.likes * 2 + a.viewsNum));
-    } else if (selectedCategory === "Top View") {
-      list = [...list].sort((a, b) => b.viewsNum - a.viewsNum);
-    } else if (selectedCategory === "Recent Posts") {
-      list = [...list].sort((a, b) => b.createdAt - a.createdAt);
-    } else if (selectedCategory === "Top Creator") {
+    if (selectedCategory === "Top") list = [...list].sort((a, b) => (b.likes * 2 + b.viewsNum) - (a.likes * 2 + a.viewsNum));
+    else if (selectedCategory === "Top View") list = [...list].sort((a, b) => b.viewsNum - a.viewsNum);
+    else if (selectedCategory === "Recent Posts") list = [...list].sort((a, b) => b.createdAt - a.createdAt);
+    else if (selectedCategory === "Top Creator") {
       const creatorScore = new Map<string, number>();
       list.forEach((v) => creatorScore.set(v.creator, (creatorScore.get(v.creator) || 0) + v.likes));
       list = [...list].sort((a, b) => (creatorScore.get(b.creator) || 0) - (creatorScore.get(a.creator) || 0));
-    } else if (selectedCategory === "Video") {
-      list = list.filter((v) => v.type !== "image");
-    } else if (selectedCategory === "Trending") {
-      list = [...list].sort((a, b) => (b.likes + b.comments * 2) - (a.likes + a.comments * 2));
-    } else {
-      list = [...list].sort((a, b) => b.createdAt - a.createdAt);
-    }
+    } else if (selectedCategory === "Video") list = list.filter((v) => v.type !== "image");
+    else if (selectedCategory === "Trending") list = [...list].sort((a, b) => (b.likes + b.comments * 2) - (a.likes + a.comments * 2));
+    else list = [...list].sort((a, b) => b.createdAt - a.createdAt);
     return list;
   })();
 
-  // Sections in order - follow the selected filter, not random
+  // Sections in order - ONLY ONCE - Do NOT paste again
+  // 1. Trending Top - 2. Creator Recent - 3. Recommended - 4. Explore
   const trendingTop = selectedCategory === "All" || selectedCategory === "Trending" || selectedCategory === "Top"
     ? [...baseFiltered].sort((a, b) => (b.likes * 2 + b.viewsNum) - (a.likes * 2 + a.viewsNum)).slice(0, 5)
     : baseFiltered.slice(0, 5);
@@ -180,52 +160,33 @@ export default function ExploreScreen() {
   const recommended = [...baseFiltered].sort((a, b) => b.comments - a.comments).slice(0, 5);
   const trendingIds = new Set(trendingTop.map((v) => v.id));
   const exploreList = [...baseFiltered].sort((a, b) => b.createdAt - a.createdAt).filter((v) => !trendingIds.has(v.id));
-
-  // Sections in order - NOT random
-  // 1. Trending Top - most likes + views
-  const trendingTop = [...baseFiltered].sort((a, b) => (b.likes * 2 + b.viewsNum) - (a.likes * 2 + a.viewsNum)).slice(0, 5);
-  // 2. Creator Recent Posts - newest first, 1 per creator then rest
-  const creatorRecent = [...baseFiltered].sort((a, b) => b.createdAt - a.createdAt).slice(0, 8);
-  // 3. Recommended Video - same category as selected, or most commented
-  const recommended = [...baseFiltered].sort((a, b) => b.comments - a.comments).slice(0, 5);
-  // 4. Explore - everything else, newest first
-  const trendingIds = new Set(trendingTop.map((v) => v.id));
-  const exploreList = [...baseFiltered].sort((a, b) => b.createdAt - a.createdAt).filter((v) => !trendingIds.has(v.id));
-
-  const activePreviewId = baseFiltered
-    .map((item) => {
+  const activePreviewId = baseFiltered.map((item) => {
       const layout = cardLayouts[item.id];
       if (!layout) return null;
       const center = layout.y + layout.height / 2;
       const visibleY = center - scrollY;
       const isVisible = visibleY >= 0 && visibleY <= viewportHeight;
       return isVisible ? { id: item.id, distance: Math.abs(visibleY - viewportHeight / 2) } : null;
-    })
-    .filter((x): x is { id: string; distance: number } => x !== null)
-    .sort((a, b) => a.distance - b.distance)[0]?.id;
+    }).filter((x): x is { id: string; distance: number } => x !== null).sort((a, b) => a.distance - b.distance)[0]?.id;
 
   async function handleSave(id: string) {
     try {
       const r = await toggleSave(id, currentUserId);
       setSavedIds((p) => (r.saved ? [...p, id] : p.filter((x) => x !== id)));
-    } catch {
-      setSavedIds((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
-    }
+    } catch { setSavedIds((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])); }
   }
+
   function renderCard(item: RealVideo) {
     const isLiked = likedIds.includes(item.id);
     const isSaved = savedIds.includes(item.id);
     return (
       <View key={item.id}>
-        <View
-          style={styles.card}
-          onLayout={(e) => { const { y, height } = e.nativeEvent.layout; setCardLayouts((p) => ({ ...p, [item.id]: { y, height } })); }}
-        >
+        <View style={styles.card} onLayout={(e) => { const { y, height } = e.nativeEvent.layout; setCardLayouts((p) => ({ ...p, [item.id]: { y, height } })); }}>
           <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
           <LinearGradient colors={["rgba(255,255,255,0.14)", "rgba(255,255,255,0.03)", "rgba(0,0,0,0.45)"]} locations={[0, 0.35, 1]} style={StyleSheet.absoluteFill} />
           <TouchableOpacity activeOpacity={0.82} style={styles.watchArea} onPress={() => router.push({ pathname: "/watch", params: { uri: item.uri, title: item.title, creator: item.creator } })}>
             <View style={styles.thumbnail}>
-              {item.type === "image" ? <Image source={{ uri: item.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <Image source={{ uri: item.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />}
+              <Image source={{ uri: item.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
               <View style={styles.previewOverlay}>
                 <MaterialCommunityIcons name={item.type === "image" ? "image" : "play"} size={24} color="#FFFFFF" />
                 <Text style={styles.previewLabel}>{item.type === "image" ? "Photo • 16:9" : "Video • 16:9 • ≤3 min"}</Text>
@@ -272,23 +233,16 @@ export default function ExploreScreen() {
   return (
     <SafeAreaView style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]} edges={["top", "bottom"]}>
       <ScrollView showsVerticalScrollIndicator={false} onScroll={(e) => setScrollY(e.nativeEvent.contentOffset.y)} onLayout={(e) => setViewportHeight(e.nativeEvent.layout.height)} scrollEventThrottle={100} contentContainerStyle={[styles.scroll, { paddingBottom: 120 + insets.bottom }]}>
-        {isOffline && (
-          <View style={styles.offlineBar}>
-            <Text style={styles.offlineText}>No internet — showing saved</Text>
-          </View>
-        )}
-
+        {isOffline && (<View style={styles.offlineBar}><Text style={styles.offlineText}>No internet — showing saved</Text></View>)}
         <View style={styles.header}>
           <View><Text style={styles.smallText}>DISCOVER</Text><Text style={styles.title}>Explore</Text></View>
           <View style={styles.headerIcon}><BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} /><MaterialCommunityIcons name="sparkles" size={21} color="#FFFFFF" /></View>
         </View>
-
         <View style={styles.searchBox}>
           <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
           <MaterialCommunityIcons name="magnify" size={22} color="#FFFFFF" />
           <TextInput value={search} onChangeText={setSearch} placeholder="Search LOOPA • 16:9 • ≤3 min" placeholderTextColor="#AAAAAA" style={styles.input} />
         </View>
-
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categories}>
           {CATEGORIES.map((category) => {
             const active = selectedCategory === category.value;
@@ -300,47 +254,21 @@ export default function ExploreScreen() {
           })}
         </ScrollView>
 
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Trending Top</Text>
-          <Text style={styles.seeAll}>16:9 • ≤3 min</Text>
-        </View>
-        {trendingTop.length === 0 ? (
-          <View style={styles.emptyState}><Text style={styles.emptyTitle}>No trending yet</Text><Text style={styles.emptyDescription}>Post a 16:9 video under 3 minutes to be here.</Text></View>
-        ) : trendingTop.map((item) => renderCard(item))}
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Creator Recent Posts</Text>
-          <Text style={styles.seeAll}>Newest first</Text>
-        </View>
-        {creatorRecent.length === 0 ? (
-          <View style={styles.emptyState}><Text style={styles.emptyTitle}>No recent posts</Text><Text style={styles.emptyDescription}>Creators will show here when they post 16:9 videos.</Text></View>
-        ) : creatorRecent.map((item) => renderCard(item))}
-
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Recommended Video</Text>
-          <Text style={styles.seeAll}>Most talked about</Text>
-        </View>
-        {recommended.length === 0 ? (
-          <View style={styles.emptyState}><Text style={styles.emptyTitle}>No recommended yet</Text><Text style={styles.emptyDescription}>Videos with more comments show here.</Text></View>
-        ) : recommended.map((item) => renderCard(item))}
-
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Explore</Text>
-          <Text style={styles.seeAll}>All 16:9 • ≤3 min</Text>
-        </View>
+        <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Trending Top</Text><Text style={styles.seeAll}>16:9 • ≤3 min</Text></View>
+        {trendingTop.length === 0 ? (<View style={styles.emptyState}><Text style={styles.emptyTitle}>No trending yet</Text><Text style={styles.emptyDescription}>Post a 16:9 video under 3 minutes to be here.</Text></View>) : trendingTop.map((item) => renderCard(item))}
+        <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Creator Recent Posts</Text><Text style={styles.seeAll}>Newest first</Text></View>
+        {creatorRecent.length === 0 ? (<View style={styles.emptyState}><Text style={styles.emptyTitle}>No recent posts</Text><Text style={styles.emptyDescription}>Creators will show here when they post 16:9 videos.</Text></View>) : creatorRecent.map((item) => renderCard(item))}
+        <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Recommended Video</Text><Text style={styles.seeAll}>Most talked about</Text></View>
+        {recommended.length === 0 ? (<View style={styles.emptyState}><Text style={styles.emptyTitle}>No recommended yet</Text><Text style={styles.emptyDescription}>Videos with more comments show here.</Text></View>) : recommended.map((item) => renderCard(item))}
+        <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Explore</Text><Text style={styles.seeAll}>All 16:9 • ≤3 min</Text></View>
         {exploreList.length === 0 && trendingTop.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyTitle}>{search || selectedCategory !== "All" ? "No results found" : "No videos yet"}</Text>
-            <Text style={styles.emptyDescription}>{search || selectedCategory !== "All" ? "Try another search or choose a different category." : isOffline ? "Connect to internet to load videos." : "Be the first to post a 16:9 video under 3 minutes on Loopa."}</Text>
-          </View>
+          <View style={styles.emptyState}><Text style={styles.emptyTitle}>{search || selectedCategory !== "All" ? "No results found" : "No videos yet"}</Text><Text style={styles.emptyDescription}>{search || selectedCategory !== "All" ? "Try another search or choose a different category." : isOffline ? "Connect to internet to load videos." : "Be the first to post a 16:9 video under 3 minutes on Loopa."}</Text></View>
         ) : exploreList.map((item) => renderCard(item))}
 
         <View style={styles.creatorSection}>
           <Text style={styles.sectionTitle}>Creators to discover</Text>
           {creators.length === 0 ? (
-            <View style={styles.emptyState}>
-              <Text style={styles.emptyTitle}>No creators yet</Text>
-              <Text style={styles.emptyDescription}>Creators will show here when they post.</Text>
-            </View>
+            <View style={styles.emptyState}><Text style={styles.emptyTitle}>No creators yet</Text><Text style={styles.emptyDescription}>Creators will show here when they post.</Text></View>
           ) : creators.map((c) => (
             <View key={c.id} style={styles.creatorCard}>
               <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
@@ -351,10 +279,8 @@ export default function ExploreScreen() {
             </View>
           ))}
         </View>
-
         <View style={styles.bottomSpace} />
       </ScrollView>
-
       {commentsFor && <CommentsSheet visible={!!commentsFor} onClose={() => setCommentsFor(null)} contentId={commentsFor} currentUserId={currentUserId} />}
       {shareFor && <ShareSheet visible={!!shareFor} onClose={() => setShareFor(null)} videoId={shareFor.id} title={shareFor.title} authorName={shareFor.creator} />}
     </SafeAreaView>
@@ -367,47 +293,47 @@ const styles = StyleSheet.create({
   loadingWrap: { flex: 1, backgroundColor: "#000000", alignItems: "center", justifyContent: "center" },
   scroll: { paddingHorizontal: 18, paddingBottom: 30 },
   offlineBar: { backgroundColor: "rgba(255,255,255,0.12)", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", borderRadius: 12, padding: 10, marginBottom: 12, alignItems: "center" },
-  offlineText: { color: "#FFFFFF", fontSize: 12 },
-  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 12, paddingBottom: 20 },
-  smallText: { color: "#AAAAAA", fontSize: 10, fontWeight: "800", letterSpacing: 2 },
-  title: { color: "#FFFFFF", fontSize: 32, fontWeight: "900", marginTop: 3 },
-  headerIcon: { width: 46, height: 46, borderRadius: 23, overflow: "hidden", backgroundColor: "rgba(0,0,0,0.35)", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", alignItems: "center", justifyContent: "center" },
-  searchBox: { height: 52, borderRadius: 18, paddingHorizontal: 15, flexDirection: "row", alignItems: "center", overflow: "hidden", backgroundColor: "rgba(0,0,0,0.35)", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", gap: 8 },
+  offlineText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 8, marginBottom: 14 },
+  smallText: { color: "#AAAAAA", fontSize: 10, fontWeight: "800", letterSpacing: 3 },
+  title: { color: "#FFFFFF", fontSize: 32, fontWeight: "900" },
+  headerIcon: { width: 42, height: 42, borderRadius: 21, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)" },
+  searchBox: { flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 18, overflow: "hidden", paddingHorizontal: 14, paddingVertical: 12, borderWidth: 1, borderColor: "rgba(255,255,255,0.25)" },
   input: { flex: 1, color: "#FFFFFF", fontSize: 14 },
-  categories: { paddingVertical: 18, gap: 9 },
-  category: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 16, backgroundColor: "rgba(0,0,0,0.35)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)" },
+  categories: { flexDirection: "row", gap: 8, paddingVertical: 14 },
+  category: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", backgroundColor: "rgba(255,255,255,0.06)" },
   categoryActive: { backgroundColor: "#FFFFFF", borderColor: "#FFFFFF" },
-  categoryText: { color: "#AAAAAA", fontSize: 12, fontWeight: "700" },
+  categoryText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
   categoryTextActive: { color: "#000000" },
-  sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 18, marginBottom: 14 },
-  sectionTitle: { color: "#FFFFFF", fontSize: 21, fontWeight: "800" },
-  seeAll: { color: "#AAAAAA", fontSize: 13 },
-  card: { padding: 10, marginBottom: 12, borderRadius: 22, overflow: "hidden", backgroundColor: "rgba(0,0,0,0.35)", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)" },
-  watchArea: { flexDirection: "row" },
-  thumbnail: { width: 112, height: 112, borderRadius: 18, backgroundColor: "#111111", alignItems: "center", justifyContent: "center", overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)" },
-  previewOverlay: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.38)" },
-  previewLabel: { color: "#FFFFFF", fontSize: 11, fontWeight: "700", marginTop: 8, textAlign: "center" },
-  cardInfo: { flex: 1, paddingLeft: 14, paddingVertical: 5 },
-  cardTitle: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
-  creator: { color: "#AAAAAA", fontSize: 12, marginTop: 6 },
-  views: { color: "#AAAAAA", fontSize: 11, marginTop: 6 },
-  cardBottom: { marginTop: 12 },
-  tag: { color: "#FFFFFF", fontSize: 9, fontWeight: "800", letterSpacing: 1 },
-  actions: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.12)" },
-  actionBtn: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(255,255,255,0.10)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", borderRadius: 14, paddingHorizontal: 10, paddingVertical: 7 },
-  actionBtnActive: { backgroundColor: "rgba(255,255,255,0.22)", borderColor: "rgba(255,255,255,0.45)" },
-  actionText: { color: "#FFFFFF", fontSize: 11, fontWeight: "600" },
-  creatorSection: { marginTop: 20 },
-  creatorCard: { marginTop: 14, padding: 14, borderRadius: 22, flexDirection: "row", alignItems: "center", overflow: "hidden", backgroundColor: "rgba(0,0,0,0.35)", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)" },
-  avatar: { width: 50, height: 50, borderRadius: 25, backgroundColor: "rgba(255,255,255,0.10)", borderWidth: 1, borderColor: "rgba(255,255,255,0.30)", alignItems: "center", justifyContent: "center" },
-  avatarText: { color: "#FFFFFF", fontSize: 20, fontWeight: "900" },
-  creatorInfo: { flex: 1, paddingHorizontal: 12 },
+  sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 18, marginBottom: 10 },
+  sectionTitle: { color: "#FFFFFF", fontSize: 18, fontWeight: "900" },
+  seeAll: { color: "#AAAAAA", fontSize: 11 },
+  emptyState: { backgroundColor: "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: "rgba(255,255,255,0.15)", borderRadius: 16, padding: 16, marginBottom: 10 },
+  emptyTitle: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
+  emptyDescription: { color: "#AAAAAA", fontSize: 12, lineHeight: 17, marginTop: 4 },
+  card: { borderRadius: 20, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.25)", marginBottom: 14 },
+  watchArea: { width: "100%" },
+  thumbnail: { width: "100%", aspectRatio: 16 / 9, backgroundColor: "#111111", alignItems: "center", justifyContent: "center" },
+  previewOverlay: { position: "absolute", bottom: 10, left: 10, flexDirection: "row", gap: 6, alignItems: "center", backgroundColor: "rgba(0,0,0,0.55)", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
+  previewLabel: { color: "#FFFFFF", fontSize: 11, fontWeight: "700" },
+  cardInfo: { padding: 14, gap: 4 },
+  cardTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "800", lineHeight: 20 },
+  creator: { color: "#AAAAAA", fontSize: 12 },
+  views: { color: "#AAAAAA", fontSize: 11 },
+  cardBottom: { flexDirection: "row", marginTop: 6 },
+  tag: { color: "#FFFFFF", fontSize: 10, fontWeight: "800", letterSpacing: 1, backgroundColor: "rgba(255,255,255,0.12)", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, overflow: "hidden" },
+  actions: { flexDirection: "row", gap: 8, paddingHorizontal: 14, paddingBottom: 14 },
+  actionBtn: { flexDirection: "row", gap: 5, alignItems: "center", backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", paddingHorizontal: 11, paddingVertical: 7, borderRadius: 999 },
+  actionBtnActive: { backgroundColor: "rgba(255,255,255,0.22)" },
+  actionText: { color: "#FFFFFF", fontSize: 11, fontWeight: "700" },
+  creatorSection: { marginTop: 20, gap: 10 },
+  creatorCard: { flexDirection: "row", gap: 12, alignItems: "center", borderRadius: 18, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)", padding: 14 },
+  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center" },
+  avatarText: { color: "#FFFFFF", fontSize: 18, fontWeight: "900" },
+  creatorInfo: { flex: 1 },
   creatorName: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
-  creatorDescription: { color: "#AAAAAA", fontSize: 11, marginTop: 4 },
-  followButton: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 14, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "rgba(255,255,255,0.70)" },
-  followText: { color: "#000000", fontSize: 11, fontWeight: "800" },
-  emptyState: { paddingVertical: 28, paddingHorizontal: 18, alignItems: "center", borderRadius: 20, backgroundColor: "rgba(0,0,0,0.35)", borderWidth: 1, borderColor: "rgba(255,255,255,0.20)" },
-  emptyTitle: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
-  emptyDescription: { color: "#AAAAAA", fontSize: 12, marginTop: 6, textAlign: "center", lineHeight: 17 },
-  bottomSpace: { height: 40 },
+  creatorDescription: { color: "#AAAAAA", fontSize: 12, marginTop: 2 },
+  followButton: { backgroundColor: "#FFFFFF", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 },
+  followText: { color: "#000000", fontSize: 12, fontWeight: "800" },
+  bottomSpace: { height: 20 },
 });
