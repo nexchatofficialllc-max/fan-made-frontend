@@ -2,7 +2,7 @@ import { useState } from "react";
 import { View, Text, Pressable, StyleSheet } from "react";
 import CommentsSheet from "./CommentsSheet";
 import ShareSheet from "./ShareSheet";
-import { toggleSave } from "../lib/saved";
+import { toggleSave, getSavedVideoIds } from "../../lib/saved";
 
 type Props = {
   videoId: string;
