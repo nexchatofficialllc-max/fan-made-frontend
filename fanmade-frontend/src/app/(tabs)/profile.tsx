@@ -228,11 +228,7 @@ export default function ProfileScreen() {
               <Text style={styles.qrHint}>Scan to open this Loopa profile</Text>
             </View>
           </View>
-        </Modal>
-      </ScrollView>
-    </SafeAreaView>
-  );
-}
+                </Modal>
         {/* REAL GRID — Videos / Reposts / Liked — each tab real data */}
         <View style={styles.grid}>
           {(tab === "videos" ? videos : tab === "reposts" ? reposts : liked).length === 0 ? (
@@ -254,8 +250,11 @@ export default function ProfileScreen() {
             );
           })}
         </View>
-                </Modal>
       </ScrollView>
+    </SafeAreaView>
+  );
+}
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000000" },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
