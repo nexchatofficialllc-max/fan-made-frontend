@@ -165,31 +165,29 @@ export default function SignupScreen() {
     } finally { setLoading(false); }
   }
 
-  async function handleGoogle() {
+    async function handleGoogle() {
     setError("");
     setGoogleLoading(true);
     try {
-      if (!supabase?.auth?.signInWithOAuth) throw new Error("Google sign-in not ready.");
       const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: { redirectTo: "loopa://auth-callback" },
       });
       if (oauthError) throw oauthError;
       if (data?.url) {
-        const result: any = await WebBrowser.openAuthSessionAsync(data.url, "loopa://auth-callback");
-        if (result?.type !== "success") { setGoogleLoading(false); return; }
-        const { data: sessionData } = await supabase.auth.getSession();
-        const user = sessionData?.session?.user;
-        if (!user) throw new Error("Google login did not return user.");
-        // Google users still go to Step 3 to pick Name / Handler
-        const gName = (user.user_metadata?.full_name || user.email?.split("@")[0] || "user").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 20);
-        setEmail(user.email || "");
-        setLoopaUsername(gName);
-        setHeyloUsername(gName);
-        setStep(3);
+        const result: any = await WebBrowser.openAuthSessionAsync(
+          data.url,
+          "loopa://auth-callback"
+        );
+        if (result?.type === "dismiss" || result?.type === "cancel") {
+          setError("Google login cancelled.");
+        }
       }
-    } catch (e: any) { setError(e?.message || "Google sign-in failed. Try again."); }
-    finally { setGoogleLoading(false); }
+    } catch (e: any) {
+      setError(e?.message || "Google sign-in failed. Try again.");
+    } finally {
+      setGoogleLoading(false);
+    }
   }
   return (
     <SafeAreaView style={styles.container}>
