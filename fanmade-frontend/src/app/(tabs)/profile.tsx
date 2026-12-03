@@ -254,6 +254,8 @@ export default function ProfileScreen() {
             );
           })}
         </View>
+                </Modal>
+      </ScrollView>
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000000" },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
