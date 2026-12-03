@@ -165,7 +165,7 @@ export default function SignupScreen() {
     } finally { setLoading(false); }
   }
 
-    async function handleGoogle() {
+      async function handleGoogle() {
     setError("");
     setGoogleLoading(true);
     try {
@@ -175,13 +175,8 @@ export default function SignupScreen() {
       });
       if (oauthError) throw oauthError;
       if (data?.url) {
-        const result: any = await WebBrowser.openAuthSessionAsync(
-          data.url,
-          "loopa://auth-callback"
-        );
-        if (result?.type === "dismiss" || result?.type === "cancel") {
-          setError("Google login cancelled.");
-        }
+        // Open Google INSIDE Loopa — no outside browser
+        router.push(`/google-login?url=${encodeURIComponent(data.url)}` as any);
       }
     } catch (e: any) {
       setError(e?.message || "Google sign-in failed. Try again.");
