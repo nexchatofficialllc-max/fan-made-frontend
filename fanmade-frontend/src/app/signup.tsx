@@ -166,24 +166,30 @@ export default function SignupScreen() {
     } finally { setLoading(false); }
   }
 
-        async function handleGoogle() {
+          async function handleGoogle() {
     setError("");
     setGoogleLoading(true);
     try {
-      // Linking.createURL gives exp://... in Expo Go, loopa:// in real app
-      // This is why it returns - hardcoded loopa:// never returns in Expo Go
-      const redirectTo = Linking.createURL("auth-callback");
+      // Web → localhost, Real App → loopa://
+      const redirectTo = Platform.OS === "web"
+        ? `${window.location.origin}/auth-callback`
+        : "loopa://auth-callback";
+
       const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: { redirectTo },
       });
       if (oauthError) throw oauthError;
       if (data?.url) {
-        const result: any = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-        if (result?.type === "dismiss" || result?.type === "cancel") {
-          setError("Google login cancelled.");
+        if (Platform.OS === "web") {
+          // On web, just go to Google URL — it will come back to localhost:3000/auth-callback
+          window.location.href = data.url;
+        } else {
+          const result: any = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+          if (result?.type === "dismiss" || result?.type === "cancel") {
+            setError("Google login cancelled.");
+          }
         }
-        // If success, auth-callback.tsx handles → Step 3 Name/Handler
       }
     } catch (e: any) {
       setError(e?.message || "Google sign-in failed. Try again.");
