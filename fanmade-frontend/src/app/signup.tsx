@@ -166,11 +166,10 @@ export default function SignupScreen() {
     } finally { setLoading(false); }
   }
 
-          async function handleGoogle() {
+            async function handleGoogle() {
     setError("");
     setGoogleLoading(true);
     try {
-      // Web → localhost, Real App → loopa://
       const redirectTo = Platform.OS === "web"
         ? `${window.location.origin}/auth-callback`
         : "loopa://auth-callback";
@@ -182,13 +181,36 @@ export default function SignupScreen() {
       if (oauthError) throw oauthError;
       if (data?.url) {
         if (Platform.OS === "web") {
-          // On web, just go to Google URL — it will come back to localhost:3000/auth-callback
           window.location.href = data.url;
-        } else {
-          const result: any = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-          if (result?.type === "dismiss" || result?.type === "cancel") {
-            setError("Google login cancelled.");
+          return;
+        }
+        const result: any = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+        // Expo Go returns here with result.url = loopa://auth-callback?code=XXX
+        // This is where it was stuck - we ignored result.url before
+        if (result?.type === "success" && result?.url) {
+          const url = result.url as string;
+          const codeMatch = url.match(/code=([^&]+)/);
+          const code = codeMatch ? decodeURIComponent(codeMatch[1]) : "";
+          if (code) {
+            const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+            if (exchangeError) throw exchangeError;
+            const { data: sessionData } = await supabase.auth.getSession();
+            const user = sessionData?.session?.user;
+            if (user) {
+              // Go to Step 3 Name / Handler
+              setEmail(user.email || "");
+              const gName = (user.user_metadata?.full_name || user.email?.split("@")[0] || "user").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 20);
+              setLoopaUsername(gName);
+              setHeyloUsername(gName);
+              setStep(3);
+              return;
+            }
           }
+          // Fallback - let auth-callback handle it
+          router.replace("/auth-callback" as any);
+        }
+        if (result?.type === "dismiss" || result?.type === "cancel") {
+          setError("Google login cancelled.");
         }
       }
     } catch (e: any) {
